@@ -1,9 +1,7 @@
 #!/usr/bin/env python
 
-import operator
 import time
 from collections import Counter
-from functools import reduce
 from typing import LiteralString
 
 Input = list[str] | list[LiteralString]
@@ -38,13 +36,13 @@ def part_1(input: Input):
     items = (
         int(x[0]) for x in sorted(counts.items(), key=lambda x: x[1], reverse=True)
     )
-    return reduce(operator.mul, (next(items), next(items), next(items)), 1)
+    return next(items) * next(items) * next(items)
 
 
 def part_2(input: Input):
     counts = Counter(input)
     items = (int(x[0]) for x in sorted(counts.items(), key=lambda x: x[1]))
-    return reduce(operator.mul, (next(items), next(items), next(items)), 1)
+    return next(items) * next(items) * next(items)
 
 
 def _test():
