@@ -1,7 +1,9 @@
 #!/usr/bin/env python
 
+import heapq
 import time
 from collections import Counter
+from math import prod
 from typing import LiteralString
 
 Input = list[str] | list[LiteralString]
@@ -33,16 +35,12 @@ CONTROL_1: Input = """\
 
 def part_1(input: Input):
     counts = Counter(input)
-    items = (
-        int(x[0]) for x in sorted(counts.items(), key=lambda x: x[1], reverse=True)
-    )
-    return next(items) * next(items) * next(items)
+    return prod(map(int, heapq.nlargest(3, counts, key=counts.__getitem__)))
 
 
 def part_2(input: Input):
     counts = Counter(input)
-    items = (int(x[0]) for x in sorted(counts.items(), key=lambda x: x[1]))
-    return next(items) * next(items) * next(items)
+    return prod(map(int, heapq.nsmallest(3, counts, key=counts.__getitem__)))
 
 
 def _test():
