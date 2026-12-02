@@ -46,23 +46,10 @@ def part_2(input: Input):
     counts = Counter(input[0])
     out = 0
     pos = 0
-    if counts["r"] > 0:
-        out += counts["r"] * 6
-    if counts["v"] > 0:
-        out += 5 + (counts["v"] - 1) * 6
-        pos = 5
-    if counts["b"] > 0:
-        out += dist(pos, 4) + (counts["b"] - 1) * 6
-        pos = 4
-    if counts["g"] > 0:
-        out += dist(pos, 3) + (counts["g"] - 1) * 6
-        pos = 3
-    if counts["y"] > 0:
-        out += dist(pos, 2) + (counts["y"] - 1) * 6
-        pos = 2
-    if counts["o"] > 0:
-        out += dist(pos, 1) + (counts["o"] - 1) * 6
-        pos = 1
+    for x in ("r", "v", "b", "g", "y", "o"):
+        if counts[x] > 0:
+            out += dist(pos, D[x]) + (counts[x] - 1) * 6
+            pos = D[x]
     return out
 
 
