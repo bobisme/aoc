@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 
-import heapq
 import time
+from collections import Counter
 from typing import LiteralString
 
 Input = list[str] | list[LiteralString]
@@ -11,6 +11,8 @@ CONTROL_2: Input = ["roygbv"]
 CONTROL_3: Input = ["vbgyor"]
 CONTROL_4: Input = ["vvvvvv"]
 CONTROL_5: Input = ["rybryb"]
+CONTROL_6: Input = ["groovyyoyo"]
+CONTROL_7: Input = ["roygbvroygbvroygbv"]
 
 D = {
     "r": 0,
@@ -41,15 +43,26 @@ def part_2(input: Input):
             return b - a
         return 6 + (b - a)
 
+    counts = Counter(input[0])
     out = 0
-    program = input[0]
-    p = list(map(D.__getitem__, program))
-    curr = 0
-    for _ in range(len(p)):
-        i, d = max(((i, dist(curr, x)) for i, x in enumerate(p)), key=lambda x: x[1])
-        curr = p[i]
-        p = p[:i] + p[i + 1 :]
-        out += d
+    pos = 0
+    if counts["r"] > 0:
+        out += counts["r"] * 6
+    if counts["v"] > 0:
+        out += 5 + (counts["v"] - 1) * 6
+        pos = 5
+    if counts["b"] > 0:
+        out += dist(pos, 4) + (counts["b"] - 1) * 6
+        pos = 4
+    if counts["g"] > 0:
+        out += dist(pos, 3) + (counts["g"] - 1) * 6
+        pos = 3
+    if counts["y"] > 0:
+        out += dist(pos, 2) + (counts["y"] - 1) * 6
+        pos = 2
+    if counts["o"] > 0:
+        out += dist(pos, 1) + (counts["o"] - 1) * 6
+        pos = 1
     return out
 
 
@@ -62,6 +75,8 @@ def _test():
     assert_eq(part_1(CONTROL_3), 30)
     assert_eq(part_1(CONTROL_4), 35)
     assert_eq(part_2(CONTROL_5), 32)
+    assert_eq(part_2(CONTROL_6), 55)
+    assert_eq(part_2(CONTROL_7), 103)
 
 
 def run(fn, year=2026, day=2, part=0):
