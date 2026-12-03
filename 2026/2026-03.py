@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 
 import time
+from itertools import combinations
 from typing import LiteralString
 
 Input = list[str] | list[LiteralString]
@@ -66,7 +67,7 @@ def part_1(input: Input):
     return count
 
 
-def part_2(input: Input):
+def part_2_old(input: Input):
     def rot(vec: tuple[int, int]) -> tuple[int, int]:
         return (vec[1], -vec[0])
 
@@ -109,6 +110,29 @@ def part_2(input: Input):
             if ordered in seen:
                 continue
             seen.add(ordered)
+            count += 1
+    return count
+
+
+def part_2(grid: Input):
+    count = 0
+    trees = {
+        (i, j)
+        for j in range(len(grid[0]))
+        for i in range(len(grid))
+        if grid[i][j] == "#"
+    }
+
+    for (r1, c1), (r2, c2) in combinations(sorted(trees), 2):
+        # only evaluate if we're less that 90 deg so we don't get dupes
+        if r2 < r1 or c2 <= c1:
+            continue
+        dr = r2 - r1
+        dc = c2 - c1
+        # rot
+        r3, c3 = (r2 + dc, c2 + -dr)
+        # rot
+        if (r3, c3) in trees and (r3 + -dr, c3 + -dc) in trees:
             count += 1
     return count
 
