@@ -22,6 +22,31 @@ CONTROL_2: Input = """\
 .......
 #..#..#
 """.splitlines()
+CONTROL_3: Input = """\
+..#....
+....#..
+.#....#
+...#...
+#....#.
+..#....
+....#..
+""".splitlines()
+CONTROL_4: Input = """\
+#.###
+.##.#
+##.##
+.#.#.
+.##.#
+""".splitlines()
+CONTROL_5: Input = """\
+#######
+#######
+#######
+#######
+#######
+#######
+#######
+""".splitlines()
 
 
 def part_1(input: Input):
@@ -48,17 +73,10 @@ class Pos:
     j: int
 
 
-# @dataclass
-# class Square:
-#     size: int
-#     points: tuple[Pos, Pos, Pos, Pos]
-#
-#     @staticmethod
-#     def from_origin(origin: Pos, size: int) -> 'Square':
-#         Square(size=size, points=(origin, ))
-
-
 def part_2(input: Input):
+    def rot(vec: tuple[int, int]) -> tuple[int, int]:
+        return (vec[1], -vec[0])
+
     count = 0
     grid = input
     trees = tuple(
@@ -67,8 +85,34 @@ def part_2(input: Input):
         for i in range(len(grid))
         if grid[i][j] == "#"
     )
+    seen = set()
     for ti in range(len(trees)):
-
+        tree_a = trees[ti]
+        for tj in range(ti + 1, len(trees)):
+            tree_b = trees[tj]
+            i_off = tree_b[0] - tree_a[0]
+            j_off = tree_b[1] - tree_a[1]
+            rot_1 = rot((i_off, j_off))
+            tree_c = (tree_b[0] + rot_1[0], tree_b[1] + rot_1[1])
+            if tree_c[0] < 0 or tree_c[0] >= len(grid):
+                continue
+            if tree_c[1] < 0 or tree_c[1] >= len(grid[0]):
+                continue
+            if grid[tree_c[0]][tree_c[1]] != "#":
+                continue
+            rot_2 = rot(rot_1)
+            tree_d = (tree_c[0] + rot_2[0], tree_c[1] + rot_2[1])
+            if tree_d[0] < 0 or tree_d[0] >= len(grid):
+                continue
+            if tree_d[1] < 0 or tree_d[1] >= len(grid[0]):
+                continue
+            if grid[tree_d[0]][tree_d[1]] != "#":
+                continue
+            ordered = tuple(sorted((tree_a, tree_b, tree_c, tree_d)))
+            if ordered in seen:
+                continue
+            seen.add(ordered)
+            count += 1
     return count
 
 
@@ -78,6 +122,9 @@ def _test():
 
     assert_eq(part_1(CONTROL_1), 5)
     assert_eq(part_2(CONTROL_2), 6)
+    assert_eq(part_2(CONTROL_3), 6)
+    assert_eq(part_2(CONTROL_4), 5)
+    assert_eq(part_2(CONTROL_5), 196)
 
 
 def run(fn, year=2026, day=3, part=0):
@@ -93,4 +140,4 @@ if __name__ == "__main__":
         input_file = [line.rstrip("\n") for line in f]
     _test()
     run(lambda: part_1(input_file), part=1)
-    # run(lambda: part_2(input_file), part=2)
+    run(lambda: part_2(input_file), part=2)
