@@ -1,7 +1,6 @@
 #!/usr/bin/env python
 
 import time
-from dataclasses import dataclass
 from typing import LiteralString
 
 Input = list[str] | list[LiteralString]
@@ -67,12 +66,6 @@ def part_1(input: Input):
     return count
 
 
-@dataclass(slots=True)
-class Pos:
-    i: int
-    j: int
-
-
 def part_2(input: Input):
     def rot(vec: tuple[int, int]) -> tuple[int, int]:
         return (vec[1], -vec[0])
@@ -94,19 +87,23 @@ def part_2(input: Input):
             j_off = tree_b[1] - tree_a[1]
             rot_1 = rot((i_off, j_off))
             tree_c = (tree_b[0] + rot_1[0], tree_b[1] + rot_1[1])
-            if tree_c[0] < 0 or tree_c[0] >= len(grid):
-                continue
-            if tree_c[1] < 0 or tree_c[1] >= len(grid[0]):
-                continue
-            if grid[tree_c[0]][tree_c[1]] != "#":
+            if (
+                tree_c[0] < 0
+                or tree_c[0] >= len(grid)
+                or tree_c[1] < 0
+                or tree_c[1] >= len(grid[0])
+                or grid[tree_c[0]][tree_c[1]] != "#"
+            ):
                 continue
             rot_2 = rot(rot_1)
             tree_d = (tree_c[0] + rot_2[0], tree_c[1] + rot_2[1])
-            if tree_d[0] < 0 or tree_d[0] >= len(grid):
-                continue
-            if tree_d[1] < 0 or tree_d[1] >= len(grid[0]):
-                continue
-            if grid[tree_d[0]][tree_d[1]] != "#":
+            if (
+                tree_d[0] < 0
+                or tree_d[0] >= len(grid)
+                or tree_d[1] < 0
+                or tree_d[1] >= len(grid[0])
+                or grid[tree_d[0]][tree_d[1]] != "#"
+            ):
                 continue
             ordered = tuple(sorted((tree_a, tree_b, tree_c, tree_d)))
             if ordered in seen:
