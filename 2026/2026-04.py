@@ -1,8 +1,6 @@
 #!/usr/bin/env python
 
-import math
 import time
-from collections import deque
 from typing import LiteralString
 
 Input = list[str] | list[LiteralString]
