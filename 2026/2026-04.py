@@ -15,38 +15,35 @@ o??v???y
 ??b?????
 ???
 """.splitlines()
-
-
-def matches(a: str, b: str) -> bool:
-    if len(a) != len(b):
-        return False
-    for ac, bc in zip(a, b):
-        if ac != "?" and bc != "?" and ac != bc:
-            return False
-    return True
+CONTROL_2: Input = """\
+rro??
+?g
+?g???
+??r?????
+??g?
+??
+yy?v?o
+???v
+b?g??
+?y??v?or
+????r?o
+??
+?????
+?r??v?r
+""".splitlines()
 
 
 def min_instructions(barcode: str) -> int:
-    q = deque()
-    if barcode[0] == "?":
-        for c in "roygbv":
-            q.append(c)
-    else:
-        q.append(barcode[0])
-    while len(q) > 0:
-        sub = q.popleft()
-        if len(sub) == len(barcode):
-            return len(barcode)
-        times = math.ceil(len(barcode) / len(sub))
-        compare = (sub * times)[: len(barcode)]
-        print(f"{barcode=} {sub=} {compare=}")
-        if matches(barcode, compare):
-            return len(sub)
-        if barcode[len(sub)] == "?":
-            for c in "roygbv":
-                q.append(sub + c)
-        else:
-            q.append(sub + barcode[len(sub)])
+    for sublen in range(1, len(barcode)):
+        ok = 0
+        for i in range(sublen):
+            s = set(barcode[i::sublen])
+            if len(s - {"?"}) > 1:
+                break
+            else:
+                ok += 1
+        if ok == sublen:
+            return sublen
     return -1
 
 
@@ -55,9 +52,7 @@ def part_1(input: Input):
 
 
 def part_2(input: Input):
-    for line in input:
-        print(line)
-    return 0
+    return min_instructions("".join(input))
 
 
 def _test():
@@ -66,8 +61,12 @@ def _test():
 
     assert_eq(min_instructions("rgbrgbrgbr"), 3)
     assert_eq(min_instructions("?rv"), 2)
+    assert_eq(min_instructions("o??v???y"), 5)
+    assert_eq(min_instructions("??bg?v??"), 4)
+    assert_eq(min_instructions("??b?????"), 1)
+    assert_eq(min_instructions("???"), 1)
     assert_eq(part_1(CONTROL_1), 16)
-    # assert_eq(part_2(CONTROL_1), 0)
+    assert_eq(part_2(CONTROL_2), 16)
 
 
 def run(fn, year=2026, day=4, part=0):
@@ -83,4 +82,4 @@ if __name__ == "__main__":
         input_file = [line.rstrip("\n") for line in f]
     _test()
     run(lambda: part_1(input_file), part=1)
-    # run(lambda: part_2(input_file), part=2)
+    run(lambda: part_2(input_file), part=2)
