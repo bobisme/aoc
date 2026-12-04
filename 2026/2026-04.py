@@ -32,10 +32,23 @@ b?g??
 
 
 def min_instructions(barcode: str) -> int:
+    def is_ok(sublen: int) -> bool:
+        for i in range(sublen):
+            seen = "?"
+            for c in barcode[i::sublen]:
+                if c == "?":
+                    continue
+                if seen == "?":
+                    seen = c
+                elif seen != c:
+                    return False
+        return True
+
     for sublen in range(1, len(barcode)):
-        if all(len(set(barcode[i::sublen]) - {"?"}) <= 1 for i in range(sublen)):
+        if is_ok(sublen):
             return sublen
-    return -1
+
+    return len(barcode)
 
 
 def part_1(input: Input):
