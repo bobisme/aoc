@@ -35,14 +35,7 @@ b?g??
 
 def min_instructions(barcode: str) -> int:
     for sublen in range(1, len(barcode)):
-        ok = 0
-        for i in range(sublen):
-            s = set(barcode[i::sublen])
-            if len(s - {"?"}) > 1:
-                break
-            else:
-                ok += 1
-        if ok == sublen:
+        if all(len(set(barcode[i::sublen]) - {"?"}) <= 1 for i in range(sublen)):
             return sublen
     return -1
 
