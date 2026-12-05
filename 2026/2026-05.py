@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 
 import time
+from collections import deque
 from dataclasses import dataclass
 from itertools import product
 from typing import LiteralString
@@ -62,15 +63,24 @@ def part_1(input: Input):
     return sum(nums)
 
 
+@dataclass(slots=True)
+class Item:
+    button: Button
+    prev: int = 0
+
+
 def part_2(input: Input):
     buttons = parse(input)
-    nums = set()
-    for repeat in range(20):
-        for btns in product(buttons, repeat=repeat):
-            val = 0
-            for b in btns:
-                val = b.press_limit(val)
-            nums.add(val)
+    q = deque([Item(b) for b in buttons])
+    nums = {0}
+    while len(q) > 0:
+        item = q.popleft()
+        next_val = item.button.press_limit(item.prev)
+        if next_val in nums:
+            continue
+        nums.add(next_val)
+        for b in buttons:
+            q.append(Item(b, prev=next_val))
     return sum(nums)
 
 
