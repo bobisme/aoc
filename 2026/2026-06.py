@@ -1,8 +1,10 @@
 #!/usr/bin/env python
 
+import math
 import time
 from collections import defaultdict
 from dataclasses import dataclass
+from functools import reduce
 from typing import LiteralString
 
 Input = list[str] | list[LiteralString]
@@ -44,15 +46,9 @@ def place_first_row(
 
 
 def place_row(adj_list: dict[int, set[int]], grid: list[list[int]], row: int):
-    print(grid)
-    prev_corner = grid[row - 1][0]
-    corner_adj = adj_list[prev_corner]
     placed = set()
     for r in grid[:row]:
         placed |= set(r)
-    print(f"{prev_corner=} {corner_adj=} {placed=}")
-    corner = next(x for x in corner_adj if x not in placed)
-    print(f"{corner=}")
     next_adj = adj_list.copy()
     for n in grid[row - 1]:
         assert n in next_adj, f"{n=} {next_adj=}"
@@ -94,16 +90,6 @@ class AdjList:
     def grid(self) -> list[list[int]]:
         width = self.width()
         grid = [[-1] * width for _ in range(width)]
-        # if width == 3:
-        #     row_off, col_off = 20, 10
-        #     grid[0][1] = 1
-        #     grid[2][0] = 2
-        #     grid[0][2] = 3
-        # else:
-        #     row_off, col_off = 30, 29
-        #     grid[0][18] = 1
-        #     grid[29][0] = 2
-        #     grid[5][27] = 3
 
         corner = self.corners()[0]
         width = self.width()
@@ -111,7 +97,6 @@ class AdjList:
         place_first_row(self.d, grid, corner)
         next_adj = self.d
         for row in range(1, width):
-            print("place row", row)
             next_adj = place_row(next_adj, grid, row)
 
         return grid
@@ -146,10 +131,83 @@ def part_1(input: Input):
 
 def part_2(input: Input):
     adj = AdjList.parse(input)
-    adj.print()
-    # for line in input:
-    #     print(line)
-    return 0
+    # adj.print()
+    grid = adj.grid()
+    if len(grid) == 3:
+        coords = (
+            (20, 11),
+            (22, 10),
+            (20, 12),
+        )
+    else:
+        coords = (
+            (30, 47),
+            (59, 29),
+            (35, 56),
+        )
+    one = next(
+        (row, col)
+        for row in range(len(grid))
+        for col in range(len(grid[0]))
+        if grid[row][col] == 1
+    )
+    two = next(
+        (row, col)
+        for row in range(len(grid))
+        for col in range(len(grid[0]))
+        if grid[row][col] == 2
+    )
+    three = next(
+        (row, col)
+        for row in range(len(grid))
+        for col in range(len(grid[0]))
+        if grid[row][col] == 3
+    )
+    target = next(
+        (row, col)
+        for row in range(len(grid))
+        for col in range(len(grid[0]))
+        if grid[row][col] == (7 if adj.width() == 3 else 2026)
+    )
+    aps = [one, two, three]
+    distances = [abs(target[0] - ap[0]) + abs(target[1] - ap[1]) for ap in aps]
+
+    def circum(
+        ap: tuple[int, int], coord: tuple[int, int], dist: int
+    ) -> set[tuple[int, int]]:
+        out = set()
+        for i in range(dist + 1):
+            out.add((coord[0] + dist - i, coord[1] + i))
+            out.add((coord[0] - dist + i, coord[1] + i))
+            out.add((coord[0] + dist - i, coord[1] - i))
+            out.add((coord[0] - dist + i, coord[1] - i))
+        return out
+
+    circums = [circum(aps[i], coords[i], distances[i]) for i in range(3)]
+    intersection = reduce(lambda a, b: a & b, circums)
+    print_grid = [["." for c in range(100)] for _ in range(100)]
+
+    for i, (r, c) in enumerate(coords):
+        print_grid[r][c] = str(i + 1)
+
+    for circ in circums:
+        for r, c in circ:
+            print_grid[r][c] = "X"
+
+    for r, c in intersection:
+        print_grid[r][c] = "#"
+
+    # for row in print_grid:
+    #     print(" ".join(row))
+
+    min_i_row = min(r for (r, c) in intersection)
+    max_i_row = max(r for (r, c) in intersection)
+    min_i_col = min(c for (r, c) in intersection)
+    max_i_col = max(c for (r, c) in intersection)
+    mid_row = (max_i_row - min_i_row) / 2 + min_i_row
+    mid_col = (max_i_col - min_i_col) / 2 + min_i_col
+
+    return f"{math.ceil(mid_col)},{math.ceil(mid_row)}"
 
 
 def _test():
@@ -157,7 +215,7 @@ def _test():
         assert a == b, f"{a} != {b}"
 
     assert_eq(part_1(CONTROL_1), 6)
-    # assert_eq(part_2(CONTROL_1), 6)
+    assert_eq(part_2(CONTROL_1), "12,22")
 
 
 def run(fn, year=2026, day=6, part=0):
