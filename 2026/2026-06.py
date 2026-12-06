@@ -108,6 +108,7 @@ class AdjList:
 
 
 def part_1(input: Input):
+    # Delete the edges until only the center remains
     adj = AdjList.parse(input)
     deleted = set(adj.corners()) | set(adj.edges())
     not_deleted = {x for x in adj.d if x not in deleted}
@@ -145,31 +146,19 @@ def part_2(input: Input):
             (59, 29),
             (35, 56),
         )
-    one = next(
+    aps = [
         (row, col)
+        for x in (1, 2, 3)
         for row in range(len(grid))
         for col in range(len(grid[0]))
-        if grid[row][col] == 1
-    )
-    two = next(
-        (row, col)
-        for row in range(len(grid))
-        for col in range(len(grid[0]))
-        if grid[row][col] == 2
-    )
-    three = next(
-        (row, col)
-        for row in range(len(grid))
-        for col in range(len(grid[0]))
-        if grid[row][col] == 3
-    )
+        if grid[row][col] == x
+    ]
     target = next(
         (row, col)
         for row in range(len(grid))
         for col in range(len(grid[0]))
         if grid[row][col] == (7 if adj.width() == 3 else 2026)
     )
-    aps = [one, two, three]
     distances = [abs(target[0] - ap[0]) + abs(target[1] - ap[1]) for ap in aps]
 
     def circum(
@@ -185,17 +174,17 @@ def part_2(input: Input):
 
     circums = [circum(aps[i], coords[i], distances[i]) for i in range(3)]
     intersection = reduce(lambda a, b: a & b, circums)
-    print_grid = [["." for c in range(100)] for _ in range(100)]
-
-    for i, (r, c) in enumerate(coords):
-        print_grid[r][c] = str(i + 1)
-
-    for circ in circums:
-        for r, c in circ:
-            print_grid[r][c] = "X"
-
-    for r, c in intersection:
-        print_grid[r][c] = "#"
+    # print_grid = [["." for c in range(100)] for _ in range(100)]
+    #
+    # for i, (r, c) in enumerate(coords):
+    #     print_grid[r][c] = str(i + 1)
+    #
+    # for circ in circums:
+    #     for r, c in circ:
+    #         print_grid[r][c] = "X"
+    #
+    # for r, c in intersection:
+    #     print_grid[r][c] = "#"
 
     # for row in print_grid:
     #     print(" ".join(row))
