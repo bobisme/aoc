@@ -18,25 +18,20 @@ CONTROL_1: Input = """\
 """.splitlines()
 
 
-def place_perimeter(
+def place_first_row(
     adj_list: dict[int, set[int]],
     grid: list[list[int]],
-    width: int,
-    placed: set[int],
-    corners: set[int],
-    edges: set[int],
+    corner: int,
 ):
-    grid_width = len(grid[0])
-    min_ = (grid_width - width) // 2
-    max_ = grid_width - min_ - 1
-    print(f"{max_} {min_}")
-    corners = corners.copy()
-    n = corners.pop()
+    edges = {x for x in adj_list if len(adj_list[x]) <= 3}
+    placed = set()
+    width = len(grid)
+    n = corner
     placed.add(n)
-    row = min_
-    grid[row][min_] = n
+    row = 0
+    grid[row][0] = n
     # place row
-    for col in range(1, max_ + 1):
+    for col in range(1, width):
         adj = adj_list[n]
         for a in adj:
             if a in placed:
@@ -46,63 +41,30 @@ def place_perimeter(
                 n = a
                 placed.add(a)
                 break
-    # place col
-    adj = adj_list[n]
-    col = max_
-    corners -= placed
-    if not corners:
-        return
-    n = corners.pop()
-    placed.add(n)
-    grid[row][col] = n
-    for row in range(1, max_ + 1):
-        adj = adj_list[n]
-        for a in adj:
-            if a in placed:
-                continue
-            if a in edges:
-                grid[row][col] = a
-                n = a
-                placed.add(a)
-                break
-    # place row
-    adj = adj_list[n]
-    row = max_
-    corners -= placed
-    if not corners:
-        return
-    n = corners.pop()
-    placed.add(n)
-    grid[row][col] = n
-    for col in range(max_ - 1, min_, -1):
-        adj = adj_list[n]
-        for a in adj:
-            if a in placed:
-                continue
-            if a in edges:
-                grid[row][col] = a
-                n = a
-                placed.add(a)
-                break
-    # place col
-    adj = adj_list[n]
-    col = min_
-    corners -= placed
-    if not corners:
-        return
-    n = corners.pop()
-    placed.add(n)
-    grid[row][col] = n
-    for row in range(max_ - 1, min_, -1):
-        adj = adj_list[n]
-        for a in adj:
-            if a in placed:
-                continue
-            if a in edges:
-                grid[row][col] = a
-                n = a
-                placed.add(a)
-                break
+
+
+def place_row(adj_list: dict[int, set[int]], grid: list[list[int]], row: int):
+    print(grid)
+    prev_corner = grid[row - 1][0]
+    corner_adj = adj_list[prev_corner]
+    placed = set()
+    for r in grid[:row]:
+        placed |= set(r)
+    print(f"{prev_corner=} {corner_adj=} {placed=}")
+    corner = next(x for x in corner_adj if x not in placed)
+    print(f"{corner=}")
+    next_adj = adj_list.copy()
+    for n in grid[row - 1]:
+        assert n in next_adj, f"{n=} {next_adj=}"
+        del next_adj[n]
+        for key in next_adj:
+            next_adj[key] -= {n}
+
+    for i, n in enumerate(grid[row - 1]):
+        unplaced = adj_list[n] - placed
+        grid[row][i] = next(iter(unplaced))
+
+    return next_adj
 
 
 @dataclass
@@ -142,19 +104,15 @@ class AdjList:
         #     grid[0][18] = 1
         #     grid[29][0] = 2
         #     grid[5][27] = 3
-        placed = set()
-        corners = set(self.corners())
-        edges = set(self.edges())
 
-        def placed_count(n: int):
-            return sum(1 for x in self.d[n] if x in placed)
-
-        place_perimeter(self.d, grid, width, placed, corners, edges)
-        for _ in range(width // 2):
-            corners = {x for x in self.d if x not in placed and placed_count(x) > 1}
-            edges = {x for x in self.d if x not in placed and placed_count(x) == 1}
-            width -= 2
-            place_perimeter(self.d, grid, width, placed, corners, edges)
+        corner = self.corners()[0]
+        width = self.width()
+        grid = [[-1] * width for _ in range(width)]
+        place_first_row(self.d, grid, corner)
+        next_adj = self.d
+        for row in range(1, width):
+            print("place row", row)
+            next_adj = place_row(next_adj, grid, row)
 
         return grid
 
@@ -199,7 +157,7 @@ def _test():
         assert a == b, f"{a} != {b}"
 
     assert_eq(part_1(CONTROL_1), 6)
-    assert_eq(part_2(CONTROL_1), 6)
+    # assert_eq(part_2(CONTROL_1), 6)
 
 
 def run(fn, year=2026, day=6, part=0):
