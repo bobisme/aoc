@@ -2,6 +2,8 @@
 
 import time
 from collections import defaultdict
+from dataclasses import dataclass
+from itertools import combinations
 from typing import LiteralString
 
 Input = list[str] | list[LiteralString]
@@ -18,7 +20,7 @@ D is between E and B
 """.splitlines()
 
 
-def part_1(input: Input):
+def get_coords(input: Input):
     insts: dict[str, str] = {}
     for line in input:
         thing, _ = line.split(" ", 1)
@@ -53,10 +55,8 @@ def part_1(input: Input):
             if n not in v:
                 continue
             v.remove(n)
-            print(m, v)
             if len(depends.get(m, {})) == 0:
                 no_incoming.add(m)
-    print(sorted)
 
     coord_map: dict[str, tuple[int, int]] = {}
     for key in sorted:
@@ -80,13 +80,77 @@ def part_1(input: Input):
             coords_x = (other_1_c[0] - other_2_c[0]) // 2 + other_2_c[0]
             coords_y = (other_1_c[1] - other_2_c[1]) // 2 + other_2_c[1]
             coord_map[thing] = (coords_x, coords_y)
+    return coord_map
+
+
+def part_1(input: Input):
+    coord_map = get_coords(input)
     return ",".join(map(str, coord_map["SHOVEL"]))
 
 
+@dataclass(slots=True)
+class Pos:
+    x: int
+    y: int
+
+    def __hash__(self) -> int:
+        return hash((self.x, self.y))
+
+    def __eq__(self, other) -> bool:
+        return (self.x, self.y) == (other.x, other.y)
+
+
+@dataclass(slots=True)
+class Line:
+    a: Pos
+    b: Pos
+
+    def intersects(self, other: "Line") -> bool:
+        x1, y1 = self.a.x, self.a.y
+        x2, y2 = self.b.x, self.b.y
+        x3, y3 = other.a.x, other.a.y
+        x4, y4 = other.b.x, other.b.y
+
+        try:
+            t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / (
+                (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4)
+            )
+            u = ((x1 - x2) * (y1 - y3) - (y1 - y2) * (x1 - x3)) / (
+                (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4)
+            )
+        except ZeroDivisionError:
+            return False
+        return 0 <= t <= 1 and 0 <= u <= 1
+
+
+# def intersection(a: tuple[ltuple[int, int], b: tuple[int,int]) -> tuple[int, int]:
+#     x1, y1 = a
+
+
 def part_2(input: Input):
-    for line in input:
-        print(line)
-    return 0
+    coord_map = get_coords(input)
+    coords = list(coord_map.values())
+    # with open("fart.txt", "w") as f:
+    #     f.writelines(f"{c[0]},{c[1]}" for c in coords)
+
+    lines = [Line(*x) for x in combinations((Pos(*c) for c in coords), 2)]
+    print(f"{len(lines)=}")
+    # for a, b in combinations(lines, 2):
+    #     a, b = Line(*a), Line(*b)
+    #     if a.intersects(b):
+    #         print(f"{a=} {b=}")
+    # for p1, p2, p3, p4 in combinations((Pos(*c) for c in coords), 4):
+    #     a, b = Line(p1, p2), Line(p3, p4)
+    #     if a.intersects(b):
+    #         print(f"{a=} {b=}")
+    # min_x = min(x for (x, y) in coord_map.values())
+    # max_x = max(x for (x, y) in coord_map.values())
+    # min_y = min(y for (x, y) in coord_map.values())
+    # max_y = max(y for (x, y) in coord_map.values())
+    # print(f"{min_x=} {max_x=} {min_y=} {max_y=}")
+    # for x, y in coord_map.values():
+    #     print((x - min_x, y - min_y))
+    return "0,0"
 
 
 def _test():
@@ -110,4 +174,4 @@ if __name__ == "__main__":
         input_file = [line.rstrip("\n") for line in f]
     _test()
     run(lambda: part_1(input_file), part=1)
-    # run(lambda: part_2(input_file), part=2)
+    run(lambda: part_2(input_file), part=2)
