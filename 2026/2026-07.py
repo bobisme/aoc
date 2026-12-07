@@ -7,6 +7,9 @@ from functools import reduce
 from itertools import combinations
 from pprint import pp
 from typing import Literal, LiteralString, Self
+import random
+
+from z3 import ArithRef, Int, Solver, is_int_value, sat, Bool, unsat, Or, Real
 
 Input = list[str] | list[LiteralString]
 
@@ -94,7 +97,7 @@ def part_1(input: Input):
     return ",".join(map(str, coord_map["SHOVEL"]))
 
 
-@dataclass(slots=True)
+@dataclass(slots=True, frozen=True)
 class Pos:
     x: int
     y: int
@@ -102,14 +105,8 @@ class Pos:
     def __repr__(self) -> str:
         return f"{self.x},{self.y}"
 
-    def __hash__(self) -> int:
-        return hash((self.x, self.y))
 
-    def __eq__(self, other) -> bool:
-        return (self.x, self.y) == (other.x, other.y)
-
-
-@dataclass
+@dataclass(frozen=True)
 class Inst:
     thing: str
     type: Literal["at", "rel", "btw"]
@@ -134,19 +131,6 @@ class Inst:
             return Inst(thing, "btw", other_1=other_1, other_2=other_2)
         raise ValueError("unparseable")
 
-    def __hash__(self) -> int:
-        return hash((self.thing, self.type, self.coords, self.other_1, self.other_2))
-
-    def __eq__(self, other) -> bool:
-        assert isinstance(other, Inst)
-        return (self.thing, self.type, self.coords, self.other_1, self.other_2) == (
-            other.thing,
-            other.type,
-            other.coords,
-            other.other_1,
-            other.other_2,
-        )
-
     def __repr__(self) -> str:
         match self.type:
             case "at":
@@ -158,6 +142,7 @@ class Inst:
 
 
 def part_2(input: Input):
+    instruction_list = []
     instructions: dict[str, list[Inst]] = defaultdict(list)
     for line in input:
         inst = Inst.parse(line)
@@ -166,6 +151,7 @@ def part_2(input: Input):
             instructions[inst.other_1].append(inst)
         if inst.other_2:
             instructions[inst.other_2].append(inst)
+        instruction_list.append(inst)
     coord_map = {}
     for key, insts in instructions.items():
         for inst in insts:
@@ -463,7 +449,149 @@ def part_2(input: Input):
     for n in reversed(path3):
         print(n, ":", *(i for i in instructions[n]), sep="; ")
 
+    ints: dict[str, ArithRef] = {}
+
+    def make_ints(key: str) -> tuple[ArithRef, ArithRef]:
+        x = key + "_x"
+        y = key + "_y"
+        if x in ints:
+            xint = ints[x]
+        else:
+            ints[x] = Int(x)
+            xint = ints[x]
+        if y in ints:
+            yint = ints[y]
+        else:
+            ints[y] = Int(y)
+            yint = ints[y]
+        return (xint, yint)
+
+    eqs = []
+    for inst in instruction_list:
+        if inst.thing not in ints:
+            ints[inst.thing + "_x"] = Int(inst.thing + "_x")
+    for inst in instruction_list:
+        match inst.type:
+            case "at":
+                assert inst.coords
+                x, y = make_ints(inst.thing)
+                eqs.append(x == inst.coords.x)
+                eqs.append(y == inst.coords.y)
+            case "rel":
+                assert inst.coords
+                assert inst.other_1
+                thing_x, thing_y = make_ints(inst.thing)
+                other_x, other_y = make_ints(inst.other_1)
+                eqs.append(thing_x == other_x + inst.coords.x)
+                eqs.append(thing_y == other_y + inst.coords.y)
+            case "btw":
+                assert inst.other_1
+                assert inst.other_2
+                thing_x, thing_y = make_ints(inst.thing)
+                other_1_x, other_1_y = make_ints(inst.other_1)
+                other_2_x, other_2_y = make_ints(inst.other_2)
+                eqs.append(2 * thing_x == (other_2_x + other_1_x))
+                eqs.append(2 * thing_y == (other_2_y + other_1_y))
+    # print(ints)
+    # print(eqs)
+    solver = Solver()
+    solver.add(*eqs)
+    assert solver.check() == sat
+
+    # model = solver.model()
+    # x, y = ints["X_x"], ints["X_y"]
+    # xv, yv = model.eval(x), model.eval(y)
+    #
+    # print("Solution:", xv, yv)
+    #
+    # solver.push()
+    # solver.add(Or(x != xv, y != yv))
+    #
+    # if solver.check() == sat:
+    #     model = solver.model()
+    #     print("Alternative:", model.eval(x), model.eval(y))
+    # else:
+    #     print("Unique solution")
+    #
+    # solver.pop()
+
+    if solver.check() == sat:
+        model = solver.model()
+        x = model.eval(ints["X_x"]).as_long()
+        y = model.eval(ints["X_y"]).as_long()
+        print(f"{x},{y}")
+    else:
+        raise ValueError("no solution")
+    for i, eq in enumerate(eqs):
+        solver.assert_and_track(eq, Bool(f"eq_{i}"))
+    #
+    # result = solver.check()
+    # print(result)
+    #
+    # if result == unsat:
+    #     for ref in solver.unsat_core():
+    #         i = int(str(ref).removeprefix("eq_"))
+    #         print(eqs[i])
+    x, y = ints["X_x"], ints["X_y"]
+    for _ in range(10):
+        random.shuffle(eqs)
+        solver = Solver()
+        solver.add(*eqs)
+        assert solver.check() == sat
+        model = solver.model()
+        print(model.eval(x), model.eval(y))
+
     return "0,0"
+
+
+def part_2_z3(input: Input):
+    def pos(name: str):
+        return Real(f"{name}_x"), Real(f"{name}_y")
+
+    solver = Solver()
+
+    for line in input:
+        inst = Inst.parse(line)
+        x, y = pos(inst.thing)
+
+        match inst.type:
+            case "at":
+                assert inst.coords
+                solver.add(
+                    x == inst.coords.x,
+                    y == inst.coords.y,
+                )
+            case "rel":
+                assert inst.other_1
+                assert inst.coords
+                ax, ay = pos(inst.other_1)
+                solver.add(x == ax + inst.coords.x, y == ay + inst.coords.y)
+            case "btw":
+                assert inst.other_1
+                assert inst.other_2
+                ax, ay = pos(inst.other_1)
+                bx, by = pos(inst.other_2)
+                # solver.add(2 * x == ax + bx, 2 * y == ay + by)
+                solver.add(x == (ax + bx) / 2, y == (ay + by) / 2)
+                # solver.add(
+                #     2 * x <= ax + bx,
+                #     ax + bx <= 2 * x + 1,
+                #     2 * y <= ay + by,
+                #     ay + by <= 2 * y + 1,
+                # )
+    assert solver.check() == sat
+    x, y = pos("X")
+    model = solver.model()
+    xval, yval = model.eval(x), model.eval(y)
+
+    print(xval, yval)
+
+    # assert is_int_value(xval)
+    # assert is_int_value(yval)
+
+    solver.add(Or(x != xval, y != yval))
+    assert solver.check() == unsat, "Not uniquely determined"
+    return f"{xval},{yval}"
 
 
 def _test():
@@ -471,7 +599,7 @@ def _test():
         assert a == b, f"{a} != {b}"
 
     assert_eq(part_1(CONTROL_1), "10185,13797")
-    # assert_eq(part_2(CONTROL_1), 0)
+    # assert_eq(part_2_z3(CONTROL_1), 0)
 
 
 def run(fn, year=2026, day=7, part=0):
@@ -487,4 +615,4 @@ if __name__ == "__main__":
         input_file = [line.rstrip("\n") for line in f]
     _test()
     run(lambda: part_1(input_file), part=1)
-    run(lambda: part_2(input_file), part=2)
+    run(lambda: part_2_z3(input_file), part=2)
