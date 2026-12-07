@@ -234,59 +234,113 @@ def part_2(input: Input):
         return inner(v)
 
     def find_aliases(instructions: dict[str, list[Inst]]) -> dict[str, set[str]]:
-        aliases = defaultdict(set)
-        for insts in instructions.values():
-            for a, b in combinations(insts, 2):
+        aliases: dict[str, set[str]] = defaultdict(set)
+
+        def all_aliases(x: str) -> set[str]:
+            out = aliases[x].copy()
+            s = list(aliases[x])
+            while len(s):
+                n = s.pop()
+                for a in aliases[n]:
+                    if a in out:
+                        continue
+                    out.add(a)
+                    s.append(a)
+            return out
+
+        def make_alias(a: str, b: str):
+            aliases[a].add(b)
+            aliases[b].add(a)
+            a_aliases = all_aliases(a)
+            b_aliases = all_aliases(b)
+            for aa in a_aliases:
+                aliases[aa] |= b_aliases
+            for ba in b_aliases:
+                aliases[ba] |= a_aliases
+
+        def eq(a: str, b: str) -> bool:
+            if a == b:
+                return True
+            if a in aliases:
+                return b in all_aliases(a)
+            return False
+
+        old_len = -1
+        while sum(len(x) for x in aliases.values()) - old_len > 0:
+            old_len = sum(len(x) for x in aliases.values())
+            for inst in all_instructions:
+                if inst.type != "btw":
+                    continue
+                assert inst.other_1
+                assert inst.other_2
+                if eq(inst.thing, inst.other_1):
+                    make_alias(inst.thing, inst.other_2)
+                elif eq(inst.thing, inst.other_2) or eq(inst.other_1, inst.other_2):
+                    make_alias(inst.thing, inst.other_1)
+
+            for a, b in combinations(all_instructions, 2):
                 if a.type != b.type:
                     continue
                 if a.type == "rel":
+                    assert a.other_1
+                    assert b.other_1
                     assert a.coords
                     assert b.coords
-                    if a.other_1 == b.other_1 and a.coords == b.coords:
-                        aliases[a.thing].add(b.thing)
-                        aliases[b.thing].add(a.thing)
-                    if a.thing == b.other_1 and a.coords == Pos(
+                    if eq(a.other_1, b.other_1) and a.coords == b.coords:
+                        make_alias(a.thing, b.thing)
+                    if eq(a.thing, b.other_1) and a.coords == Pos(
                         -b.coords.x, -b.coords.y
                     ):
-                        aliases[a.other_1].add(b.thing)
-                        aliases[b.thing].add(a.other_1)
-                    if a.other_1 == b.thing and a.coords == Pos(
+                        make_alias(a.other_1, b.thing)
+                    if eq(a.other_1, b.thing) and a.coords == Pos(
                         -b.coords.x, -b.coords.y
                     ):
-                        aliases[a.thing].add(b.other_1)
-                        aliases[b.other_1].add(a.thing)
-                if a.type == "btw" and a.thing == b.thing:
-                    if a.other_1 == b.other_1:
-                        aliases[a.other_2].add(b.other_2)
-                        aliases[b.other_2].add(a.other_2)
-                    elif a.other_1 == b.other_2:
-                        aliases[a.other_2].add(b.other_1)
-                        aliases[b.other_1].add(a.other_2)
-                    elif a.other_2 == b.other_2:
-                        aliases[a.other_1].add(b.other_1)
-                        aliases[b.other_1].add(a.other_1)
-                    elif a.other_2 == b.other_1:
-                        aliases[a.other_1].add(b.other_2)
-                        aliases[b.other_2].add(a.other_1)
-        # expand aliases
-        for a, right in aliases.items():
-            q = list(right)
-            visited = set()
-            while len(q) > 0:
-                n = q.pop()
-                right.add(n)
-                for nn in aliases[n]:
-                    if nn in visited:
-                        continue
-                    visited.add(nn)
-                    q.append(nn)
+                        make_alias(a.thing, b.other_1)
+                    if eq(a.thing, b.thing) and a.coords == b.coords:
+                        make_alias(a.other_1, b.other_1)
+                if a.type == "btw":
+                    assert a.other_1
+                    assert a.other_2
+                    assert b.other_1
+                    assert b.other_2
+                    if eq(a.thing, b.thing):
+                        assert a.other_1
+                        assert b.other_1
+                        assert a.other_2
+                        assert b.other_2
 
-        keys = list(aliases.keys())
-        for a in keys:
-            right = aliases[a]
-            right.remove(a)
-            if len(right) == 0:
-                del aliases[a]
+                        if eq(a.other_1, b.other_1):
+                            make_alias(a.other_2, b.other_2)
+                        elif eq(a.other_1, b.other_2):
+                            make_alias(a.other_2, b.other_1)
+                        elif eq(a.other_2, b.other_2):
+                            make_alias(a.other_1, b.other_1)
+                        elif eq(a.other_2, b.other_1):
+                            make_alias(a.other_1, b.other_2)
+                    elif (eq(a.other_1, b.other_1) and eq(a.other_2, b.other_2)) or (
+                        eq(a.other_1, b.other_2) and eq(a.other_2, b.other_1)
+                    ):
+                        make_alias(a.thing, b.thing)
+
+        # expand aliases
+        # for a, right in aliases.items():
+        #     q = list(right)
+        #     visited = set()
+        #     while len(q) > 0:
+        #         n = q.pop()
+        #         right.add(n)
+        #         for nn in aliases[n]:
+        #             if nn in visited:
+        #                 continue
+        #             visited.add(nn)
+        #             q.append(nn)
+
+        # keys = list(aliases.keys())
+        # for a in keys:
+        #     right = aliases[a]
+        #     right.remove(a)
+        #     if len(right) == 0:
+        #         del aliases[a]
 
         return aliases
 
