@@ -1,11 +1,11 @@
 #!/usr/bin/env python
 
 import time
-from functools import reduce
 from collections import defaultdict, deque
-from pprint import pp
 from dataclasses import dataclass
+from functools import reduce
 from itertools import combinations
+from pprint import pp
 from typing import Literal, LiteralString, Self
 
 Input = list[str] | list[LiteralString]
@@ -23,10 +23,10 @@ D is between E and B
 
 
 def get_coords(input: Input):
-    insts: dict[str, str] = {}
+    insts: dict[str, list[str]] = defaultdict(list)
     for line in input:
         thing, _ = line.split(" ", 1)
-        insts[thing] = line
+        insts[thing].append(line)
 
     depends: dict[str, set[str]] = defaultdict(set)
     rev_dep: dict[str, set[str]] = defaultdict(set)
@@ -34,16 +34,16 @@ def get_coords(input: Input):
     for line in input:
         if "is at" in line:
             thing, _ = line.split(" is at ")
-            depends[thing] = set()
+            depends[thing] |= set()
         if "from" in line:
             thing, rest = line.split(" is ")
             _, other = rest.split(" from ")
-            depends[thing] = {other}
+            depends[thing] |= {other}
             rev_dep[other].add(thing)
         elif "is between" in line:
             thing, rest = line.split(" is between ")
             other_1, other_2 = rest.split(" and ")
-            depends[thing] = {other_1, other_2}
+            depends[thing] |= {other_1, other_2}
             rev_dep[other_1].add(thing)
             rev_dep[other_2].add(thing)
 
@@ -62,26 +62,30 @@ def get_coords(input: Input):
 
     coord_map: dict[str, tuple[int, int]] = {}
     for key in sorted:
-        line = insts[key]
-        if "is at" in line:
-            thing, coords = line.split(" is at ")
-            coords = tuple(map(int, coords.split(",", 1)))
-            assert len(coords) == 2
-            coord_map[thing] = coords
-        elif "from" in line:
-            thing, rest = line.split(" is ")
-            rel_coords, other = rest.split(" from ")
-            rel_coords = tuple(map(int, rel_coords.split(",", 1)))
-            other_x, other_y = coord_map[other]
-            coord_map[thing] = (rel_coords[0] + other_x, rel_coords[1] + other_y)
-        elif "is between" in line:
-            thing, rest = line.split(" is between ")
-            other_1, other_2 = rest.split(" and ")
-            other_1_c = coord_map[other_1]
-            other_2_c = coord_map[other_2]
-            coords_x = (other_1_c[0] - other_2_c[0]) // 2 + other_2_c[0]
-            coords_y = (other_1_c[1] - other_2_c[1]) // 2 + other_2_c[1]
-            coord_map[thing] = (coords_x, coords_y)
+        for line in insts[key]:
+            if "is at" in line:
+                thing, coords = line.split(" is at ")
+                coords = tuple(map(int, coords.split(",", 1)))
+                assert len(coords) == 2
+                coord_map[thing] = coords
+            elif "from" in line:
+                thing, rest = line.split(" is ")
+                rel_coords, other = rest.split(" from ")
+                rel_coords = tuple(map(int, rel_coords.split(",", 1)))
+                if other not in coord_map:
+                    continue
+                other_x, other_y = coord_map[other]
+                coord_map[thing] = (rel_coords[0] + other_x, rel_coords[1] + other_y)
+            elif "is between" in line:
+                thing, rest = line.split(" is between ")
+                other_1, other_2 = rest.split(" and ")
+                if not (other_1 in coord_map and other_2 in coord_map):
+                    continue
+                other_1_c = coord_map[other_1]
+                other_2_c = coord_map[other_2]
+                coords_x = (other_1_c[0] - other_2_c[0]) // 2 + other_2_c[0]
+                coords_y = (other_1_c[1] - other_2_c[1]) // 2 + other_2_c[1]
+                coord_map[thing] = (coords_x, coords_y)
     return coord_map
 
 
@@ -103,33 +107,6 @@ class Pos:
 
     def __eq__(self, other) -> bool:
         return (self.x, self.y) == (other.x, other.y)
-
-
-@dataclass(slots=True)
-class Line:
-    a: Pos
-    b: Pos
-
-    def intersects(self, other: "Line") -> bool:
-        x1, y1 = self.a.x, self.a.y
-        x2, y2 = self.b.x, self.b.y
-        x3, y3 = other.a.x, other.a.y
-        x4, y4 = other.b.x, other.b.y
-
-        try:
-            t = ((x1 - x3) * (y3 - y4) - (y1 - y3) * (x3 - x4)) / (
-                (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4)
-            )
-            u = ((x1 - x2) * (y1 - y3) - (y1 - y2) * (x1 - x3)) / (
-                (x1 - x2) * (y3 - y4) - (y1 - y2) * (x3 - x4)
-            )
-        except ZeroDivisionError:
-            return False
-        return 0 <= t <= 1 and 0 <= u <= 1
-
-
-# def intersection(a: tuple[ltuple[int, int], b: tuple[int,int]) -> tuple[int, int]:
-#     x1, y1 = a
 
 
 @dataclass
@@ -189,17 +166,7 @@ def part_2(input: Input):
             insts[inst.other_1].append(inst)
         if inst.other_2:
             insts[inst.other_2].append(inst)
-    # prune impossible
-    keys = list(insts.keys())
-    for key in keys:
-        if len(insts[key]) <= 1:
-            del insts[key]
     coord_map = get_coords(input)
-    # __import__("pprint").pprint(coord_map)
-    # __import__("pprint").pprint(coord_map)
-    coords = list(coord_map.values())
-    # with open("fart.txt", "w") as f:
-    #     f.writelines(f"{c[0]},{c[1]}" for c in coords)
 
     depends: dict[str, set[str]] = defaultdict(set)
     rev_dep: dict[str, set[str]] = defaultdict(set)
@@ -237,24 +204,6 @@ def part_2(input: Input):
         q += list(deps)
 
     # pp(coord_map)
-
-    lines = [Line(*x) for x in combinations((Pos(*c) for c in coords), 2)]
-    print(f"{len(lines)=}")
-    # for a, b in combinations(lines, 2):
-    #     a, b = Line(*a), Line(*b)
-    #     if a.intersects(b):
-    #         print(f"{a=} {b=}")
-    # for p1, p2, p3, p4 in combinations((Pos(*c) for c in coords), 4):
-    #     a, b = Line(p1, p2), Line(p3, p4)
-    #     if a.intersects(b):
-    #         print(f"{a=} {b=}")
-    # min_x = min(x for (x, y) in coord_map.values())
-    # max_x = max(x for (x, y) in coord_map.values())
-    # min_y = min(y for (x, y) in coord_map.values())
-    # max_y = max(y for (x, y) in coord_map.values())
-    # print(f"{min_x=} {max_x=} {min_y=} {max_y=}")
-    # for x, y in coord_map.values():
-    #     print((x - min_x, y - min_y))
 
     def search(v) -> list[str]:
         discovered = set()
@@ -295,75 +244,16 @@ def part_2(input: Input):
 
         return inner(v)
 
-    # print(any(search(key) for key in coord_map))
-    path = search2("X")
-    path = [
-        "X",
-        "JH",
-        "CRM",
-        "GPQPTJ",
-        "SRCMTB",
-        "FKSGN",
-        "QMRFHD",
-        "SWCNF",
-        "WTPQQ",
-        "SVD",
-        "MNFFP",
-        "QFFG",
-        "QJSJ",
-        "KCW",
-        "RQ",
-        "PWDBNT",
-        "HBNQB",
-        "RVHM",
-        "SPNQHK",
-        "SKHRF",
-        "VTJJ",
-        "VDR",
-        "KSGVN",
-        "VJK",
-        "NGT",
-        "TWHC",
-        "NWB",
-    ]
-    assert path
-
-    # with open("fart.dot", "w") as f:
-    #     f.write("digraph G {\n")
-    #     for node in path:
-    #         f.writelines(f"{node} -> {x};\n" for x in rev_dep[node])
-    #     f.write("}\n")
-    #
-    print(coord_map["NWB"])
-    print(insts["NWB"])
-
-    rel = insts["NWB"][0].coords
-    assert rel
-    coord_map["TWHC"] = (coord_map["NWB"][0] + rel.x, coord_map["NWB"][1] + rel.y)
-
-    print(insts["NGT"])
-    rel = insts["NGT"][1].coords
-    assert rel
-    coord_map["NGT"] = (coord_map["TWHC"][0] + rel.x, coord_map["TWHC"][1] + rel.y)
-
-    print("VJK ->", insts["VJK"])
-    print(insts["KSGVN"])
-    print(insts["VDR"])
-
-    print("-----------")
-    for n in reversed(path):
-        print(insts[n])
-
     def find_aliases(instructions: dict[str, list[Inst]]) -> dict[str, set[str]]:
         aliases = defaultdict(set)
         for insts in instructions.values():
             for a, b in combinations(insts, 2):
                 if a.type != b.type:
                     continue
-                if a.type == "rel" and a.other_1 == b.other_1:
+                if a.type == "rel" and a.other_1 == b.other_1 and a.coords == b.coords:
                     aliases[a.thing].add(b.thing)
                     aliases[b.thing].add(a.thing)
-                if a.type == "btw":
+                if a.type == "btw" and a.thing == b.thing:
                     if a.other_1 == b.other_1:
                         aliases[a.other_2].add(b.other_2)
                         aliases[b.other_2].add(a.other_2)
@@ -398,48 +288,64 @@ def part_2(input: Input):
 
         return aliases
 
+    aliases = find_aliases(insts)
+
     # propagate coords
-    q = [k for k in coord_map]
+    q = list(coord_map.keys())
     while len(q):
         key = q.pop()
-        betweens = []
+        for a in aliases[key]:
+            if a not in coord_map:
+                coord_map[a] = coord_map[key]
+                q.append(a)
         for inst in insts[key]:
-            if inst.thing != key:
-                continue
             if inst.type == "rel":
-                coord = coord_map[key]
-                assert inst.other_1
-                assert inst.coords
-                coord_map[inst.other_1] = (
-                    coord[0] - inst.coords.x,
-                    coord[1] - inst.coords.y,
-                )
-                q.append(inst.other_1)
+                if inst.thing != key:
+                    assert inst.other_1
+                    coord = coord_map[inst.other_1]
+                    assert inst.coords
+                    if inst.thing in coord_map:
+                        continue
+                    coord_map[inst.thing] = (
+                        coord[0] + inst.coords.x,
+                        coord[1] + inst.coords.y,
+                    )
+                    q.append(inst.thing)
+                else:
+                    coord = coord_map[key]
+                    assert inst.other_1
+                    assert inst.coords
+                    if inst.other_1 in coord_map:
+                        continue
+                    coord_map[inst.other_1] = (
+                        coord[0] - inst.coords.x,
+                        coord[1] - inst.coords.y,
+                    )
+                    q.append(inst.other_1)
             elif inst.type == "btw":
                 a, b = inst.other_1, inst.other_2
                 assert a
                 assert b
                 # if a is known and b is not, calc b
-                if a in coord_map and b not in coord_map:
-                    # a -> b = 2*(a->k)
-                    ac, kc = coord_map[a], coord_map[key]
-                    vec = (2 * (kc[0] - ac[0]), 2 * (kc[1] - ac[1]))
+                if a in coord_map and b in coord_map and inst.thing not in coord_map:
+                    ac, bc = coord_map[a], coord_map[b]
+                    vec = ((bc[0] - ac[0]) // 2, (bc[1] - ac[1]) // 2)
+                    thing_c = (ac[0] + vec[0], ac[1] + vec[1])
+                    coord_map[inst.thing] = thing_c
+                    q.append(inst.thing)
+                if a in coord_map and inst.thing in coord_map and b not in coord_map:
+                    ac, cc = coord_map[a], coord_map[inst.thing]
+                    vec = ((cc[0] - ac[0]) * 2, (cc[1] - ac[1]) * 2)
                     bc = (ac[0] + vec[0], ac[1] + vec[1])
                     coord_map[b] = bc
                     q.append(b)
-                elif b in coord_map and a not in coord_map:
-                    # a -> b = 2*(a->k)
-                    bc, kc = coord_map[b], coord_map[key]
-                    vec = (2 * (kc[0] - bc[0]), 2 * (kc[1] - bc[1]))
-                    ac = (bc[0] + vec[0], bc[1] + vec[1])
+                if b in coord_map and inst.thing in coord_map and a not in coord_map:
+                    bc, cc = coord_map[b], coord_map[inst.thing]
+                    vec = ((bc[0] - cc[0]) * 2, (bc[1] - cc[1]) * 2)
+                    ac = (bc[0] - vec[0], bc[1] - vec[1])
                     coord_map[a] = ac
                     q.append(a)
-                # if b is known and b is not, calc a
-                betweens.append(inst)
-            if len(betweens) == 2:
-                print(key, "has 2 betweens", betweens)
 
-    aliases = find_aliases(insts)
     pp(aliases)
     for a, right in aliases.items():
         if a in coord_map:
@@ -453,14 +359,6 @@ def part_2(input: Input):
     for n in reversed(path):
         print(*(i for i in insts[n] if i.thing == n), sep="; ")
 
-    print(aliases["X"])
-    print(aliases["TJ"])
-    print(aliases["JDCSKK"])
-    print(aliases["CP"])
-    print(aliases["J"])
-    print(search2("CP"))
-    print(aliases[""])
-
     def search3(v, aliases: dict[str, set[str]]) -> list[str]:
         discovered = set()
 
@@ -470,8 +368,9 @@ def part_2(input: Input):
                 return [v]
             discovered.add(v)
             connected = rev_dep[v] | depends[v]
-            for alias in aliases[v]:
-                connected |= rev_dep[alias] | depends[alias]
+            connected |= aliases[v]
+            # for alias in aliases[v]:
+            #     connected |= rev_dep[alias] | depends[alias]
             for w in connected:
                 if w not in discovered:
                     res = inner(w)
@@ -501,23 +400,19 @@ def part_2(input: Input):
                 return list(reversed(out))
             discovered.add(v.n)
             connected = rev_dep[v.n] | depends[v.n]
-            for alias in aliases[v.n]:
-                connected |= rev_dep[alias] | depends[alias]
+            # for alias in aliases[v.n]:
+            #     connected |= rev_dep[alias] | depends[alias]
             for w in connected:
                 if w not in discovered:
                     q.append(Item3(w, prev=v))
+            for a in aliases[v.n]:
+                if a not in discovered:
+                    q.append(Item3(a, prev=v))
         raise ValueError("search failed")
 
     path3 = bfs3("X", aliases)
     for n in reversed(path3):
-        print(*(i for i in insts[n] if i.thing == n), sep="; ")
-
-    print(insts["DTCGGQ"])
-    print(aliases["DTCGGQ"])
-    print(insts["MPTSRH"])
-    print(insts["JDCSKK"])
-    print(aliases["JDCSKK"])
-    print(insts["MDVJSB"])
+        print(n, ":", *(i for i in insts[n]), sep="; ")
 
     return "0,0"
 
