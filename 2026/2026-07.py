@@ -158,20 +158,32 @@ class Inst:
 
 
 def part_2(input: Input):
-    insts: dict[str, list[Inst]] = defaultdict(list)
+    instructions: dict[str, list[Inst]] = defaultdict(list)
     for line in input:
         inst = Inst.parse(line)
-        insts[inst.thing].append(inst)
+        instructions[inst.thing].append(inst)
         if inst.other_1:
-            insts[inst.other_1].append(inst)
+            instructions[inst.other_1].append(inst)
         if inst.other_2:
-            insts[inst.other_2].append(inst)
-    coord_map = get_coords(input)
+            instructions[inst.other_2].append(inst)
+    coord_map = {}
+    for key, insts in instructions.items():
+        for inst in insts:
+            if inst.type == "at":
+                assert inst.coords
+                if key in coord_map:
+                    assert coord_map[key] == (inst.coords.x, inst.coords.y)
+                    continue
+                coord_map[key] = (inst.coords.x, inst.coords.y)
+    pp(coord_map)
+    print(f"{len(coord_map)=}")
 
     depends: dict[str, set[str]] = defaultdict(set)
     rev_dep: dict[str, set[str]] = defaultdict(set)
 
-    all_instructions = reduce(lambda acc, b: acc | set(insts[b]), insts.keys(), set())
+    all_instructions = reduce(
+        lambda acc, b: acc | set(instructions[b]), instructions.keys(), set()
+    )
     for inst in all_instructions:
         if inst.type == "rel":
             assert inst.other_1
@@ -184,26 +196,6 @@ def part_2(input: Input):
             rev_dep[inst.other_1].add(inst.thing)
             depends[inst.thing].add(inst.other_2)
             rev_dep[inst.other_2].add(inst.thing)
-
-    print(rev_dep["X"])
-    print(depends["JH"])
-    print(rev_dep["TJ"])  # X is TJ
-    print(depends["CGTH"])
-    print(rev_dep["MKMQPG"])
-    print(depends["CRM"])
-    print(depends["GPQPTJ"])
-    print(depends["TNQB"])
-    print(depends["SRQH"])
-    print(depends["NWGQSR"])
-
-    q = ["SHOVEL"]
-    while len(q) > 0:
-        n = q.pop()
-        del coord_map[n]
-        deps = depends[n]
-        q += list(deps)
-
-    # pp(coord_map)
 
     def search(v) -> list[str]:
         discovered = set()
@@ -222,9 +214,6 @@ def part_2(input: Input):
             return []
 
         return inner(v)
-
-    print(depends["JH"])
-    print("XXX", search("NWB"))
 
     def search2(v) -> list[str]:
         discovered = set()
@@ -250,9 +239,22 @@ def part_2(input: Input):
             for a, b in combinations(insts, 2):
                 if a.type != b.type:
                     continue
-                if a.type == "rel" and a.other_1 == b.other_1 and a.coords == b.coords:
-                    aliases[a.thing].add(b.thing)
-                    aliases[b.thing].add(a.thing)
+                if a.type == "rel":
+                    assert a.coords
+                    assert b.coords
+                    if a.other_1 == b.other_1 and a.coords == b.coords:
+                        aliases[a.thing].add(b.thing)
+                        aliases[b.thing].add(a.thing)
+                    if a.thing == b.other_1 and a.coords == Pos(
+                        -b.coords.x, -b.coords.y
+                    ):
+                        aliases[a.other_1].add(b.thing)
+                        aliases[b.thing].add(a.other_1)
+                    if a.other_1 == b.thing and a.coords == Pos(
+                        -b.coords.x, -b.coords.y
+                    ):
+                        aliases[a.thing].add(b.other_1)
+                        aliases[b.other_1].add(a.thing)
                 if a.type == "btw" and a.thing == b.thing:
                     if a.other_1 == b.other_1:
                         aliases[a.other_2].add(b.other_2)
@@ -288,7 +290,7 @@ def part_2(input: Input):
 
         return aliases
 
-    aliases = find_aliases(insts)
+    aliases = find_aliases(instructions)
 
     # propagate coords
     q = list(coord_map.keys())
@@ -298,7 +300,7 @@ def part_2(input: Input):
             if a not in coord_map:
                 coord_map[a] = coord_map[key]
                 q.append(a)
-        for inst in insts[key]:
+        for inst in instructions[key]:
             if inst.type == "rel":
                 if inst.thing != key:
                     assert inst.other_1
@@ -346,18 +348,11 @@ def part_2(input: Input):
                     coord_map[a] = ac
                     q.append(a)
 
-    pp(aliases)
-    for a, right in aliases.items():
-        if a in coord_map:
-            ac = coord_map[a]
-            for b in right:
-                coord_map[b] = ac
-
     print(f"{len(coord_map)=}")
+
     path = search2("X")
-    print("path", "->".join(path))
     for n in reversed(path):
-        print(*(i for i in insts[n] if i.thing == n), sep="; ")
+        print(*(i for i in instructions[n] if i.thing == n), sep="; ")
 
     def search3(v, aliases: dict[str, set[str]]) -> list[str]:
         discovered = set()
@@ -412,7 +407,7 @@ def part_2(input: Input):
 
     path3 = bfs3("X", aliases)
     for n in reversed(path3):
-        print(n, ":", *(i for i in insts[n]), sep="; ")
+        print(n, ":", *(i for i in instructions[n]), sep="; ")
 
     return "0,0"
 
