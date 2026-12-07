@@ -2,9 +2,10 @@
 
 import time
 from collections import defaultdict
+from pprint import pp
 from dataclasses import dataclass
 from itertools import combinations
-from typing import LiteralString
+from typing import Literal, LiteralString
 
 Input = list[str] | list[LiteralString]
 
@@ -93,6 +94,9 @@ class Pos:
     x: int
     y: int
 
+    def __repr__(self) -> str:
+        return f"{self.x},{self.y}"
+
     def __hash__(self) -> int:
         return hash((self.x, self.y))
 
@@ -127,11 +131,101 @@ class Line:
 #     x1, y1 = a
 
 
+@dataclass
+class Inst:
+    thing: str
+    type: Literal["at", "rel", "btw"]
+    coords: Pos | None = None
+    other_1: str | None = None
+    other_2: str | None = None
+
+    @staticmethod
+    def parse(line: str) -> "Inst":
+        if "is at" in line:
+            thing, coords = line.split(" is at ")
+            coords = tuple(map(int, coords.split(",", 1)))
+            return Inst(thing, "at", Pos(*coords))
+        elif "from" in line:
+            thing, rest = line.split(" is ")
+            rel_coords, other = rest.split(" from ")
+            rel_coords = tuple(map(int, rel_coords.split(",", 1)))
+            return Inst(thing, "rel", coords=Pos(*rel_coords), other_1=other)
+        elif "is between" in line:
+            thing, rest = line.split(" is between ")
+            other_1, other_2 = rest.split(" and ")
+            return Inst(thing, "btw", other_1=other_1, other_2=other_2)
+        raise ValueError("unparseable")
+
+    def __repr__(self) -> str:
+        match self.type:
+            case "at":
+                return f"{self.thing} is at {self.coords}"
+            case "rel":
+                return f"{self.thing} is {self.coords} from {self.other_1}"
+            case "btw":
+                return f"{self.thing} is between {self.other_1} and {self.other_2}"
+
+
 def part_2(input: Input):
+    insts: dict[str, list[Inst]] = defaultdict(list)
+    for line in input:
+        inst = Inst.parse(line)
+        insts[inst.thing].append(inst)
+        if inst.other_1:
+            insts[inst.other_1].append(inst)
+        if inst.other_2:
+            insts[inst.other_2].append(inst)
     coord_map = get_coords(input)
+    # __import__("pprint").pprint(coord_map)
+    # __import__("pprint").pprint(coord_map)
     coords = list(coord_map.values())
     # with open("fart.txt", "w") as f:
     #     f.writelines(f"{c[0]},{c[1]}" for c in coords)
+
+    depends: dict[str, set[str]] = defaultdict(set)
+    rev_dep: dict[str, set[str]] = defaultdict(set)
+
+    for line in input:
+        if "is at" in line:
+            thing, _ = line.split(" is at ")
+            depends[thing] = set()
+        if "from" in line:
+            thing, rest = line.split(" is ")
+            _, other = rest.split(" from ")
+            depends[thing] = {other}
+            rev_dep[other].add(thing)
+        elif "is between" in line:
+            thing, rest = line.split(" is between ")
+            other_1, other_2 = rest.split(" and ")
+            depends[thing] = {other_1, other_2}
+            rev_dep[other_1].add(thing)
+            rev_dep[other_2].add(thing)
+
+    print(rev_dep["X"])
+    print(depends["JH"])
+    print(rev_dep["TJ"])  # X is TJ
+    print(depends["CGTH"])
+    print(rev_dep["MKMQPG"])
+    print(depends["CRM"])
+    print(depends["GPQPTJ"])
+    print(depends["TNQB"])
+    print(depends["SRQH"])
+    print(depends["NWGQSR"])
+
+    with open("fart.dot", "w") as f:
+        f.write("digraph G {\n")
+        for k, v in rev_dep.items():
+            f.writelines(f"{k} -> {x};\n" for x in v)
+        f.write("}\n")
+
+    q = ["SHOVEL"]
+    while len(q) > 0:
+        n = q.pop()
+        del coord_map[n]
+        deps = depends[n]
+        q += list(deps)
+
+    # pp(coord_map)
 
     lines = [Line(*x) for x in combinations((Pos(*c) for c in coords), 2)]
     print(f"{len(lines)=}")
@@ -150,6 +244,42 @@ def part_2(input: Input):
     # print(f"{min_x=} {max_x=} {min_y=} {max_y=}")
     # for x, y in coord_map.values():
     #     print((x - min_x, y - min_y))
+
+    # search
+    discovered = set()
+
+    def search2(v) -> list[str] | None:
+        # print("searching", v)
+        if v in coord_map:
+            return [v]
+        discovered.add(v)
+        connected = rev_dep[v] | depends[v]
+        for w in connected:
+            if w not in discovered:
+                res = search2(w)
+                if res is not None:
+                    return [v] + res
+        return None
+
+    # print(any(search(key) for key in coord_map))
+    print(search2("X"))
+
+    print(coord_map["NWB"])
+    print(insts["NWB"])
+
+    rel = insts["NWB"][0].coords
+    assert rel
+    coord_map["TWHC"] = (coord_map["NWB"][0] + rel.x, coord_map["NWB"][1] + rel.y)
+
+    print(insts["NGT"])
+    rel = insts["NGT"][1].coords
+    assert rel
+    coord_map["NGT"] = (coord_map["TWHC"][0] + rel.x, coord_map["TWHC"][1] + rel.y)
+
+    print("VJK ->", insts["VJK"])
+    print(insts["KSGVN"])
+    print(insts["VDR"])
+
     return "0,0"
 
 
