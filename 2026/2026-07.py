@@ -1,11 +1,12 @@
 #!/usr/bin/env python
 
 import time
-from collections import defaultdict
+from functools import reduce
+from collections import defaultdict, deque
 from pprint import pp
 from dataclasses import dataclass
 from itertools import combinations
-from typing import Literal, LiteralString
+from typing import Literal, LiteralString, Self
 
 Input = list[str] | list[LiteralString]
 
@@ -156,6 +157,19 @@ class Inst:
             return Inst(thing, "btw", other_1=other_1, other_2=other_2)
         raise ValueError("unparseable")
 
+    def __hash__(self) -> int:
+        return hash((self.thing, self.type, self.coords, self.other_1, self.other_2))
+
+    def __eq__(self, other) -> bool:
+        assert isinstance(other, Inst)
+        return (self.thing, self.type, self.coords, self.other_1, self.other_2) == (
+            other.thing,
+            other.type,
+            other.coords,
+            other.other_1,
+            other.other_2,
+        )
+
     def __repr__(self) -> str:
         match self.type:
             case "at":
@@ -175,6 +189,11 @@ def part_2(input: Input):
             insts[inst.other_1].append(inst)
         if inst.other_2:
             insts[inst.other_2].append(inst)
+    # prune impossible
+    keys = list(insts.keys())
+    for key in keys:
+        if len(insts[key]) <= 1:
+            del insts[key]
     coord_map = get_coords(input)
     # __import__("pprint").pprint(coord_map)
     # __import__("pprint").pprint(coord_map)
@@ -185,21 +204,19 @@ def part_2(input: Input):
     depends: dict[str, set[str]] = defaultdict(set)
     rev_dep: dict[str, set[str]] = defaultdict(set)
 
-    for line in input:
-        if "is at" in line:
-            thing, _ = line.split(" is at ")
-            depends[thing] |= set()
-        if "from" in line:
-            thing, rest = line.split(" is ")
-            _, other = rest.split(" from ")
-            depends[thing] |= {other}
-            rev_dep[other].add(thing)
-        elif "is between" in line:
-            thing, rest = line.split(" is between ")
-            other_1, other_2 = rest.split(" and ")
-            depends[thing] |= {other_1, other_2}
-            rev_dep[other_1].add(thing)
-            rev_dep[other_2].add(thing)
+    all_instructions = reduce(lambda acc, b: acc | set(insts[b]), insts.keys(), set())
+    for inst in all_instructions:
+        if inst.type == "rel":
+            assert inst.other_1
+            depends[inst.thing].add(inst.other_1)
+            rev_dep[inst.other_1].add(inst.thing)
+        elif inst.type == "btw":
+            assert inst.other_1
+            assert inst.other_2
+            depends[inst.thing].add(inst.other_1)
+            rev_dep[inst.other_1].add(inst.thing)
+            depends[inst.thing].add(inst.other_2)
+            rev_dep[inst.other_2].add(inst.thing)
 
     print(rev_dep["X"])
     print(depends["JH"])
@@ -309,7 +326,6 @@ def part_2(input: Input):
         "TWHC",
         "NWB",
     ]
-    print(path)
     assert path
 
     # with open("fart.dot", "w") as f:
@@ -338,6 +354,51 @@ def part_2(input: Input):
     for n in reversed(path):
         print(insts[n])
 
+    def find_aliases(instructions: dict[str, list[Inst]]) -> dict[str, set[str]]:
+        aliases = defaultdict(set)
+        for insts in instructions.values():
+            for a, b in combinations(insts, 2):
+                if a.type != b.type:
+                    continue
+                if a.type == "rel" and a.other_1 == b.other_1:
+                    aliases[a.thing].add(b.thing)
+                    aliases[b.thing].add(a.thing)
+                if a.type == "btw":
+                    if a.other_1 == b.other_1:
+                        aliases[a.other_2].add(b.other_2)
+                        aliases[b.other_2].add(a.other_2)
+                    elif a.other_1 == b.other_2:
+                        aliases[a.other_2].add(b.other_1)
+                        aliases[b.other_1].add(a.other_2)
+                    elif a.other_2 == b.other_2:
+                        aliases[a.other_1].add(b.other_1)
+                        aliases[b.other_1].add(a.other_1)
+                    elif a.other_2 == b.other_1:
+                        aliases[a.other_1].add(b.other_2)
+                        aliases[b.other_2].add(a.other_1)
+        # expand aliases
+        for a, right in aliases.items():
+            q = list(right)
+            visited = set()
+            while len(q) > 0:
+                n = q.pop()
+                right.add(n)
+                for nn in aliases[n]:
+                    if nn in visited:
+                        continue
+                    visited.add(nn)
+                    q.append(nn)
+
+        keys = list(aliases.keys())
+        for a in keys:
+            right = aliases[a]
+            right.remove(a)
+            if len(right) == 0:
+                del aliases[a]
+
+        return aliases
+
+    # propagate coords
     q = [k for k in coord_map]
     while len(q):
         key = q.pop()
@@ -355,18 +416,108 @@ def part_2(input: Input):
                 )
                 q.append(inst.other_1)
             elif inst.type == "btw":
+                a, b = inst.other_1, inst.other_2
+                assert a
+                assert b
+                # if a is known and b is not, calc b
+                if a in coord_map and b not in coord_map:
+                    # a -> b = 2*(a->k)
+                    ac, kc = coord_map[a], coord_map[key]
+                    vec = (2 * (kc[0] - ac[0]), 2 * (kc[1] - ac[1]))
+                    bc = (ac[0] + vec[0], ac[1] + vec[1])
+                    coord_map[b] = bc
+                    q.append(b)
+                elif b in coord_map and a not in coord_map:
+                    # a -> b = 2*(a->k)
+                    bc, kc = coord_map[b], coord_map[key]
+                    vec = (2 * (kc[0] - bc[0]), 2 * (kc[1] - bc[1]))
+                    ac = (bc[0] + vec[0], bc[1] + vec[1])
+                    coord_map[a] = ac
+                    q.append(a)
+                # if b is known and b is not, calc a
                 betweens.append(inst)
             if len(betweens) == 2:
                 print(key, "has 2 betweens", betweens)
-    # pp(coord_map)
-    path = search2("X")
-    print("path", path)
-    print(insts["FJWM"])
-    for x in ("GFPW", "JRFN"):
-        if x in coord_map:
-            print(x, "in map")
 
-    print(insts[path[-1]])
+    aliases = find_aliases(insts)
+    pp(aliases)
+    for a, right in aliases.items():
+        if a in coord_map:
+            ac = coord_map[a]
+            for b in right:
+                coord_map[b] = ac
+
+    print(f"{len(coord_map)=}")
+    path = search2("X")
+    print("path", "->".join(path))
+    for n in reversed(path):
+        print(*(i for i in insts[n] if i.thing == n), sep="; ")
+
+    print(aliases["X"])
+    print(aliases["TJ"])
+    print(aliases["JDCSKK"])
+    print(aliases["CP"])
+    print(aliases["J"])
+    print(search2("CP"))
+    print(aliases[""])
+
+    def search3(v, aliases: dict[str, set[str]]) -> list[str]:
+        discovered = set()
+
+        def inner(v) -> list[str]:
+            # print("searching", v)
+            if v in coord_map:
+                return [v]
+            discovered.add(v)
+            connected = rev_dep[v] | depends[v]
+            for alias in aliases[v]:
+                connected |= rev_dep[alias] | depends[alias]
+            for w in connected:
+                if w not in discovered:
+                    res = inner(w)
+                    if res:
+                        return [v] + res
+            return []
+
+        return inner(v)
+
+    @dataclass(slots=True)
+    class Item3:
+        n: str
+        prev: Self | None = None
+
+    def bfs3(start, aliases: dict[str, set[str]]) -> list[str]:
+        q: deque[Item3] = deque([Item3(start)])
+        discovered = {start}
+        while len(q):
+            v = q.popleft()
+            # print("searching", v)
+            if v.n in coord_map:
+                out = [v.n]
+                prev = v.prev
+                while prev is not None:
+                    out.append(prev.n)
+                    prev = prev.prev
+                return list(reversed(out))
+            discovered.add(v.n)
+            connected = rev_dep[v.n] | depends[v.n]
+            for alias in aliases[v.n]:
+                connected |= rev_dep[alias] | depends[alias]
+            for w in connected:
+                if w not in discovered:
+                    q.append(Item3(w, prev=v))
+        raise ValueError("search failed")
+
+    path3 = bfs3("X", aliases)
+    for n in reversed(path3):
+        print(*(i for i in insts[n] if i.thing == n), sep="; ")
+
+    print(insts["DTCGGQ"])
+    print(aliases["DTCGGQ"])
+    print(insts["MPTSRH"])
+    print(insts["JDCSKK"])
+    print(aliases["JDCSKK"])
+    print(insts["MDVJSB"])
 
     return "0,0"
 
