@@ -152,7 +152,7 @@ class Inst:
             return Inst(thing, "rel", coords=Pos(*rel_coords), other_1=other)
         elif "is between" in line:
             thing, rest = line.split(" is between ")
-            other_1, other_2 = rest.split(" and ")
+            other_1, other_2 = sorted(rest.split(" and "))
             return Inst(thing, "btw", other_1=other_1, other_2=other_2)
         raise ValueError("unparseable")
 
@@ -188,16 +188,16 @@ def part_2(input: Input):
     for line in input:
         if "is at" in line:
             thing, _ = line.split(" is at ")
-            depends[thing] = set()
+            depends[thing] |= set()
         if "from" in line:
             thing, rest = line.split(" is ")
             _, other = rest.split(" from ")
-            depends[thing] = {other}
+            depends[thing] |= {other}
             rev_dep[other].add(thing)
         elif "is between" in line:
             thing, rest = line.split(" is between ")
             other_1, other_2 = rest.split(" and ")
-            depends[thing] = {other_1, other_2}
+            depends[thing] |= {other_1, other_2}
             rev_dep[other_1].add(thing)
             rev_dep[other_2].add(thing)
 
@@ -211,12 +211,6 @@ def part_2(input: Input):
     print(depends["TNQB"])
     print(depends["SRQH"])
     print(depends["NWGQSR"])
-
-    with open("fart.dot", "w") as f:
-        f.write("digraph G {\n")
-        for k, v in rev_dep.items():
-            f.writelines(f"{k} -> {x};\n" for x in v)
-        f.write("}\n")
 
     q = ["SHOVEL"]
     while len(q) > 0:
@@ -245,25 +239,85 @@ def part_2(input: Input):
     # for x, y in coord_map.values():
     #     print((x - min_x, y - min_y))
 
-    # search
-    discovered = set()
+    def search(v) -> list[str]:
+        discovered = set()
 
-    def search2(v) -> list[str] | None:
-        # print("searching", v)
-        if v in coord_map:
-            return [v]
-        discovered.add(v)
-        connected = rev_dep[v] | depends[v]
-        for w in connected:
-            if w not in discovered:
-                res = search2(w)
-                if res is not None:
-                    return [v] + res
-        return None
+        def inner(v) -> list[str]:
+            if v == "X":
+                return [v]
+            discovered.add(v)
+            connected = rev_dep[v] | depends[v]
+            # print(f"{connected=}")
+            for w in connected:
+                if w not in discovered:
+                    res = inner(w)
+                    if res:
+                        return [v] + res
+            return []
+
+        return inner(v)
+
+    print(depends["JH"])
+    print("XXX", search("NWB"))
+
+    def search2(v) -> list[str]:
+        discovered = set()
+
+        def inner(v) -> list[str]:
+            # print("searching", v)
+            if v in coord_map:
+                return [v]
+            discovered.add(v)
+            connected = rev_dep[v] | depends[v]
+            for w in connected:
+                if w not in discovered:
+                    res = inner(w)
+                    if res:
+                        return [v] + res
+            return []
+
+        return inner(v)
 
     # print(any(search(key) for key in coord_map))
-    print(search2("X"))
+    path = search2("X")
+    path = [
+        "X",
+        "JH",
+        "CRM",
+        "GPQPTJ",
+        "SRCMTB",
+        "FKSGN",
+        "QMRFHD",
+        "SWCNF",
+        "WTPQQ",
+        "SVD",
+        "MNFFP",
+        "QFFG",
+        "QJSJ",
+        "KCW",
+        "RQ",
+        "PWDBNT",
+        "HBNQB",
+        "RVHM",
+        "SPNQHK",
+        "SKHRF",
+        "VTJJ",
+        "VDR",
+        "KSGVN",
+        "VJK",
+        "NGT",
+        "TWHC",
+        "NWB",
+    ]
+    print(path)
+    assert path
 
+    # with open("fart.dot", "w") as f:
+    #     f.write("digraph G {\n")
+    #     for node in path:
+    #         f.writelines(f"{node} -> {x};\n" for x in rev_dep[node])
+    #     f.write("}\n")
+    #
     print(coord_map["NWB"])
     print(insts["NWB"])
 
@@ -279,6 +333,40 @@ def part_2(input: Input):
     print("VJK ->", insts["VJK"])
     print(insts["KSGVN"])
     print(insts["VDR"])
+
+    print("-----------")
+    for n in reversed(path):
+        print(insts[n])
+
+    q = [k for k in coord_map]
+    while len(q):
+        key = q.pop()
+        betweens = []
+        for inst in insts[key]:
+            if inst.thing != key:
+                continue
+            if inst.type == "rel":
+                coord = coord_map[key]
+                assert inst.other_1
+                assert inst.coords
+                coord_map[inst.other_1] = (
+                    coord[0] - inst.coords.x,
+                    coord[1] - inst.coords.y,
+                )
+                q.append(inst.other_1)
+            elif inst.type == "btw":
+                betweens.append(inst)
+            if len(betweens) == 2:
+                print(key, "has 2 betweens", betweens)
+    # pp(coord_map)
+    path = search2("X")
+    print("path", path)
+    print(insts["FJWM"])
+    for x in ("GFPW", "JRFN"):
+        if x in coord_map:
+            print(x, "in map")
+
+    print(insts[path[-1]])
 
     return "0,0"
 
