@@ -1,8 +1,8 @@
 #!/usr/bin/env python
 
-import bisect
+import math
 import time
-from collections.abc import Generator
+from dataclasses import dataclass
 from typing import LiteralString
 
 Input = list[str] | list[LiteralString]
@@ -28,51 +28,42 @@ def part_1(input: Input):
     return out[start - 1 : start - 1 + length]
 
 
-def get_steps() -> Generator[int]:
-    pass_len = 5
-    source_len = -1
-    n = 1
-    pass_lens = []
-    source_lens = []
+@dataclass(slots=True, frozen=True)
+class Step:
+    n: int
+    seed_len: int = 5
 
-    while pass_len < BIG_NUM + 60:
-        pass_len += n
-        source_len += 2
-        n += 1
-        pass_lens.append(pass_len)
-        source_lens.append(source_len)
+    def len(self) -> int:
+        return self.seed_len + (self.n * (self.n + 1)) // 2
 
-    next_len_idx = bisect.bisect_right(pass_lens, source_lens[-1])
-    next_len = pass_lens[next_len_idx]
-    yield pass_lens[-1]
-    yield next_len
-    while next_len > 6:
-        next_len_idx = bisect.bisect_right(pass_lens, source_lens[next_len_idx])
-        next_len = pass_lens[next_len_idx]
-        yield next_len
-    print(f"{len(pass_lens)=}")
+    @property
+    def start(self) -> int:
+        return self.n * 2 - 1
+
+    @property
+    def end(self) -> int:
+        return self.n
+
+    @staticmethod
+    def from_pos(seed: str, p: int) -> "Step":
+        k = p - len(seed)
+        n = (math.isqrt(8 * k - 7) + 1) // 2
+        return Step(n, seed_len=len(seed))
 
 
-list(get_steps())
-
-STEPS = [100000012392321, 28286486, 15056, 356, 60, 20, 11, 6]
-
-
-def find(seed: str, start: int, length: int) -> Generator[str]:
-    n = 1
-    yield_count = 0
-    while yield_count < start + length:
-        out += "".join(reversed(out[n - 1 : n - 1 + n]))
-        n += 1
-    return out[start - 1 : start - 1 + length]
+def get_char(seed: str, pos: int) -> str:
+    while pos > len(seed):
+        step = Step.from_pos(seed, pos)
+        diff = step.len() - pos
+        pos = step.end + diff
+    return seed[pos - 1]
 
 
 def part_2(input: Input):
-    pass
-    # seed = input[0].split(": ")[1]
-    # start = int(input[1].split(": ")[1]) + BIG_NUM
-    # length = int(input[2].split(": ")[1])
-    # return find(seed, 12, 4)
+    seed = input[0].split(": ")[1]
+    start = int(input[1].split(": ")[1]) + BIG_NUM
+    length = int(input[2].split(": ")[1])
+    return "".join(get_char(seed, pos) for pos in range(start, start + length))
 
 
 def _test():
@@ -80,7 +71,11 @@ def _test():
         assert a == b, f"{a} != {b}"
 
     assert_eq(part_1(CONTROL_1), "dceacbed")
-    # assert_eq(part_2(CONTROL_1), "edebcaac")
+    assert_eq(Step.from_pos("abcde", 6).n, 1)
+    assert_eq(Step.from_pos("abcde", 7).n, 2)
+    assert_eq(Step.from_pos("abcde", 8).n, 2)
+    assert_eq(Step.from_pos("abcde", 9).n, 3)
+    assert_eq(part_2(CONTROL_1), "edebcaac")
 
 
 def run(fn, year=2026, day=8, part=0):
