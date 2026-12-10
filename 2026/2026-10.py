@@ -5,7 +5,6 @@ import math
 import time
 from collections import deque
 from dataclasses import dataclass
-from functools import cache
 from typing import LiteralString
 
 Input = list[str] | list[LiteralString]
@@ -131,23 +130,21 @@ class Grid:
     def find_all_shelters(self) -> int:
         "A*"
 
-        @cache
-        def distance(pos, i):
-            q = deque([(pos, 0)])  # pos, steps
-            visited = {pos}
+        distances: dict[tuple[Pos, int], int] = {}
+        for i, shelter in enumerate(self.shelters):
+            q = deque([(shelter, 0)])  # pos, steps
+            visited = {shelter}
             while len(q):
                 pos, steps = q.popleft()
-                if pos == self.shelters[i]:
-                    return steps
+                distances[(pos, i)] = steps
                 for d in DIRS:
                     nxt = d(pos)
                     if nxt not in visited and self.is_on_path(nxt):
                         q.append((nxt, steps + 1))
                         visited.add(nxt)
-            return -1
 
         def heuristic(positions):
-            return max(distance(p, i) for i, p in enumerate(positions))
+            return max(distances[p, i] for i, p in enumerate(positions))
 
         start = tuple(self.robots)
         shelters = tuple(self.shelters)
