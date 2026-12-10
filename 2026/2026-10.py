@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 
 import heapq
+import math
 import time
 from collections import deque
 from dataclasses import dataclass
@@ -186,22 +187,14 @@ def parse(input: Input):
 
 
 def part_1(input: Input):
-    grids = parse(input)
-    out = 1
-    for grid in grids:
-        grid_sum = 0
-        for i in range(len(grid.robots)):
-            grid_sum += grid.find_shelter(i)
-        out *= grid_sum
-    return out
+    return math.prod(
+        sum(grid.find_shelter(i) for i in range(len(grid.robots)))
+        for grid in parse(input)
+    )
 
 
 def part_2(input: Input):
-    grids = parse(input)
-    out = 1
-    for i, grid in enumerate(grids):
-        out *= grid.find_all_shelters()
-    return out
+    return math.prod(grid.find_all_shelters() for grid in parse(input))
 
 
 def _test():
