@@ -1,8 +1,10 @@
 #!/usr/bin/env python
 
+import heapq
 import time
 from collections import deque
 from dataclasses import dataclass
+from functools import cache
 from typing import LiteralString
 
 Input = list[str] | list[LiteralString]
@@ -55,6 +57,13 @@ def right(rc: Pos) -> Pos:
 
 
 DIRS = {up, down, left, right}
+
+OPPOSITE = {
+    up: down,
+    down: up,
+    left: right,
+    right: left,
+}
 
 
 @dataclass
@@ -119,19 +128,44 @@ class Grid:
         return all(robot == self.shelters[i] for i, robot in enumerate(self.robots))
 
     def find_all_shelters(self) -> int:
+        "A*"
+
+        @cache
+        def distance(pos, i):
+            q = deque([(pos, 0)])  # pos, steps
+            visited = {pos}
+            while len(q):
+                pos, steps = q.popleft()
+                if pos == self.shelters[i]:
+                    return steps
+                for d in DIRS:
+                    nxt = d(pos)
+                    if nxt not in visited and self.is_on_path(nxt):
+                        q.append((nxt, steps + 1))
+                        visited.add(nxt)
+            return -1
+
+        def heuristic(positions):
+            return max(distance(p, i) for i, p in enumerate(positions))
+
         start = tuple(self.robots)
         shelters = tuple(self.shelters)
-        q = deque([(start, 0)])  # pos, steps
-        visited = {start}
-        while len(q):
-            poss, steps = q.popleft()
-            if poss == shelters:
+        open_set = [(heuristic(start), 0, start)]  # f_score, g_score==steps, pos
+        g_score = {start: 0}
+
+        while open_set:
+            _, steps, curr_pos = heapq.heappop(open_set)
+            if steps != g_score[curr_pos]:
+                continue  # stale queue entry
+            if curr_pos == shelters:
                 return steps
             for d in DIRS:
-                nxt = tuple(d(p) if self.is_on_path(d(p)) else p for p in poss)
-                if nxt not in visited:
-                    q.append((nxt, steps + 1))
-                    visited.add(nxt)
+                nxt = tuple(d(p) if self.is_on_path(d(p)) else p for p in curr_pos)
+                tentative_g_score = steps + 1
+                if tentative_g_score < g_score.get(nxt, 100000000000000):
+                    g_score[nxt] = tentative_g_score
+                    f_score = tentative_g_score + heuristic(nxt)
+                    heapq.heappush(open_set, (f_score, tentative_g_score, nxt))
         return -1
 
 
@@ -165,9 +199,8 @@ def part_1(input: Input):
 def part_2(input: Input):
     grids = parse(input)
     out = 1
-    for grid in grids:
+    for i, grid in enumerate(grids):
         out *= grid.find_all_shelters()
-        print("got one")
     return out
 
 
