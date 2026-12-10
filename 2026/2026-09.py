@@ -358,13 +358,8 @@ def finish_trace(grid: Grid):
 
 def part_2(input: Input):
     grid = Grid([list(line) for line in input])
-    grid.printu()
     grid.propagate()
-    grid.printu()
-    path = finish_trace(grid)
-    print(f"{path=}")
-    print(f"{list(grid.shapes_at((1,1)))=}")
-    grid.printu()
+    finish_trace(grid)
     return grid.time()
 
 
