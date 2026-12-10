@@ -152,7 +152,8 @@ class Grid:
         g_score = {start: 0}
 
         while open_set:
-            _, steps, curr_pos = heapq.heappop(open_set)
+            _, neg_g, curr_pos = heapq.heappop(open_set)
+            steps = -neg_g
             if steps != g_score[curr_pos]:
                 continue  # stale queue entry
             if curr_pos == shelters:
@@ -163,7 +164,7 @@ class Grid:
                 if tentative_g_score < g_score.get(nxt, 100000000000000):
                     g_score[nxt] = tentative_g_score
                     f_score = tentative_g_score + heuristic(nxt)
-                    heapq.heappush(open_set, (f_score, tentative_g_score, nxt))
+                    heapq.heappush(open_set, (f_score, -tentative_g_score, nxt))
         return -1
 
 
