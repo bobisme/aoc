@@ -2,7 +2,8 @@
 
 import sys
 import time
-from dataclasses import dataclass
+from collections.abc import Generator
+from dataclasses import dataclass, field
 from typing import LiteralString
 
 sys.setrecursionlimit(100_000)
@@ -30,6 +31,7 @@ L...#...-.
 ..........
 """.splitlines()
 
+UNICODE_TRANS = str.maketrans("-|JF7L.#", "─│┘┌┐└·█")
 TIMES = {
     "|": 2,
     "-": 3,
@@ -56,13 +58,6 @@ def right(rc: tuple[int, int]) -> tuple[int, int]:
     return (rc[0], rc[1] + 1)
 
 
-ACCEPTS = {
-    up: ("|", "F", "7"),
-    right: ("-", "J", "7"),
-    down: ("|", "L", "J"),
-    left: ("-", "L", "F"),
-}
-
 DIRS = {up, down, left, right}
 
 OPPOSITE = {
@@ -88,15 +83,26 @@ OPENINGS = {
     right: "-LF",
 }
 
+Pos = tuple[int, int]  # row, col
+
 
 @dataclass
 class Grid:
     g: list[list[str]]
 
+    width: int = field(init=False)
+    height: int = field(init=False)
+    history: list[Pos] = field(default_factory=list)
+
+    def __post_init__(self):
+        self.width = len(self.g[0])
+        self.height = len(self.g)
+
     def __getitem__(self, key: tuple[int, int]) -> str:
         return self.g[key[0]][key[1]]
 
     def __setitem__(self, key: tuple[int, int], val):
+        self.history.append(key)
         self.g[key[0]][key[1]] = val
 
     def open_dirs(self, r: int, c: int) -> list[str]:
@@ -124,85 +130,27 @@ class Grid:
         return self.g[r][c] == "."
 
     def options(self, pos: tuple[int, int]) -> list[str]:
-        r, c = pos
-        options = []
-        dirs = self.open_dirs(r, c)
-        if len(dirs) >= 3:
-            if (
-                "L" in dirs
-                and "R" in dirs
-                and self.has_connection((r, c - 1), right)
-                and self.has_connection((r, c + 1), left)
-            ):
-                options.append("-")
-            if (
-                "U" in dirs
-                and "D" in dirs
-                and self.has_connection((r - 1, c), down)
-                and self.has_connection((r + 1, c), up)
-            ):
-                options.append("|")
-            if (
-                "U" in dirs
-                and "R" in dirs
-                and self.has_connection((r - 1, c), down)
-                and self.has_connection((r, c + 1), left)
-            ):
-                options.append("L")
-            if (
-                "U" in dirs
-                and "L" in dirs
-                and self.has_connection((r - 1, c), down)
-                and self.has_connection((r, c - 1), right)
-            ):
-                options.append("J")
-            if (
-                "D" in dirs
-                and "R" in dirs
-                and self.has_connection((r + 1, c), up)
-                and self.has_connection((r, c + 1), left)
-            ):
-                options.append("F")
-            if (
-                "D" in dirs
-                and "L" in dirs
-                and self.has_connection((r + 1, c), up)
-                and self.has_connection((r, c - 1), right)
-            ):
-                options.append("7")
-        else:
-            if "U" in dirs and "D" in dirs:
-                options.append("|")
-            if "L" in dirs and "R" in dirs:
-                options.append("-")
-            if "D" in dirs and "L" in dirs:
-                options.append("7")
-            if "D" in dirs and "R" in dirs:
-                options.append("F")
-            if "U" in dirs and "L" in dirs:
-                options.append("J")
-            if "U" in dirs and "R" in dirs:
-                options.append("L")
-        return options
+        return list(self.shapes_at(pos))
 
     def shapes_at(self, pos):
-        connected = {d: self.has_connection(d(pos), OPPOSITE[d]) for d in DIRS}
-        broken = {d: self.is_broken(*d(pos)) for d in DIRS}
+        required = {d for d in DIRS if self.has_connection(d(pos), OPPOSITE[d])}
+        if len(required) > 2:
+            return
 
-        # Pass 1: both ends confirmed -> unambiguous, stop at the first match
-        for shape, (a, b) in OUT_DIRS.items():
-            if connected[a] and connected[b]:
-                yield shape
-                return
+        allowed = required | {d for d in DIRS if self.is_broken(*d(pos))}
 
-        # Pass 2: one end confirmed, the other end points at a broken neighbor
-        for shape, (a, b) in OUT_DIRS.items():
-            if (connected[a] and broken[b]) or (broken[a] and connected[b]):
+        for shape, dirs in OUT_DIRS.items():
+            if required.issubset(dirs) and allowed.issuperset(dirs):
                 yield shape
 
     def print(self):
         for row in self.g:
             print(*row, sep="")
+        print()
+
+    def printu(self):
+        for row in self.g:
+            print(*(x.translate(UNICODE_TRANS) for x in row), sep="")
         print()
 
     def copy(self):
@@ -220,6 +168,52 @@ class Grid:
 
         return out
 
+    def all_positions(self) -> Generator[Pos]:
+        for r in range(len(self.g)):
+            for c in range(len(self.g[0])):
+                yield (r, c)
+
+    def in_bounds(self, pos: Pos) -> bool:
+        return 0 <= pos[0] < len(self.g) and 0 <= pos[1] < len(self.g[0])
+
+    def has_loop(self) -> bool:
+        visited = {}
+
+        def get_trace(start: Pos) -> set[Pos]:
+            trace = {start}
+            dirs = OUT_DIRS[self[start]]
+
+            def inner(pos: Pos) -> list[Pos]:
+                if not self.in_bounds(pos):
+                    return []
+                if self[pos] == ".":
+                    return []
+                trace.add(pos)
+                for d in OUT_DIRS[self[start]]:
+                    if d(pos) in trace:
+                        continue
+                    out = inner(d(pos))
+                    if out:
+                        return [pos] + out
+                return []
+
+            path = inner(dirs[0](pos)) + [pos] + inner(dirs[1](pos))
+            if len(trace) != len(set(path)):
+                raise ValueError("loop")
+            return trace
+
+        for pos in self.all_positions():
+            if pos in visited:
+                continue
+            if self[pos] in (".", "#"):
+                continue
+            try:
+                trace = get_trace(pos)
+            except ValueError:
+                return True
+            visited |= trace
+        return False
+
     def place_easy(self):
         w, h = len(self.g[0]), len(self.g)
 
@@ -234,7 +228,6 @@ class Grid:
             self.g[h - 1][0] = "L"
 
         changed = True
-        # for _ in range(1):
         round = 0
         while changed:
             changed = False
@@ -247,6 +240,73 @@ class Grid:
                     if len(options) == 1:
                         self.g[r][c] = options[0]
                         changed = True
+
+
+class DisjointSet:
+    def __init__(self, w: int, h: int):
+        self.w, self.h = w, h
+        self.parent: list[int] = list(range(h * w))
+        self.size: list[int] = [1] * (w * h)
+        self.history: list[tuple[int, int, int]] = []
+
+    @staticmethod
+    def from_grid(grid: Grid) -> "DisjointSet":
+        ds = DisjointSet(grid.width, grid.height)
+        for pos in grid.all_positions():
+            if grid[pos] in (".", "#"):
+                continue
+            for d in (d for d in OUT_DIRS[grid[pos]] if d in (right, down)):
+                nxt = d(pos)
+                if not grid.in_bounds(nxt):
+                    continue
+                if grid[nxt] not in OPENINGS[OPPOSITE[d]]:
+                    continue
+                is_new_connection = ds.union(pos, nxt)
+                if not is_new_connection:
+                    raise ValueError("loop")
+        return ds
+
+    def index(self, pos: Pos) -> int:
+        return pos[0] * self.w + pos[1]
+
+    def pos(self, index: int) -> Pos:
+        return divmod(index, self.w)
+
+    def _find(self, i: int) -> int:
+        while i != self.parent[i]:
+            i = self.parent[i]
+        return i
+
+    def find(self, pos: Pos) -> Pos:
+        return self.pos(self._find(self.index(pos)))
+
+    def union(self, a: Pos, b: Pos) -> bool:
+        ai = self._find(self.index(a))
+        bi = self._find(self.index(b))
+
+        if ai == bi:
+            return False
+
+        if self.size[ai] < self.size[bi]:
+            ai, bi = bi, ai
+
+        self.history.append((ai, bi, self.size[ai]))
+
+        self.parent[bi] = ai
+        self.size[ai] += self.size[bi]
+        return True
+
+    def connected(self, a: Pos, b: Pos):
+        return self._find(self.index(a)) == self._find(self.index(b))
+
+    def snapshot(self) -> int:
+        return len(self.history)
+
+    def rollback(self, snapshot: int):
+        while len(self.history) > snapshot:
+            ai, bi, size = self.history.pop()
+            self.parent[bi] = bi
+            self.size[ai] = size
 
 
 def part_1(input: Input):
@@ -262,28 +322,60 @@ def finish_trace(grid: Grid):
     start = (0, 0)
     seen: set[tuple[int, int]] = {start}
     path: list[tuple[int, int]] = [start]
+    t = time.monotonic()
+
+    disjoint_set = DisjointSet.from_grid(grid)
+
+    def connect_neighbors(pos):
+        for d in OUT_DIRS[grid[pos]]:
+            nxt = d(pos)
+
+            if not (0 <= nxt[0] < h and 0 <= nxt[1] < w):
+                continue
+
+            if grid[nxt] not in OPENINGS[OPPOSITE[d]]:
+                continue
+
+            if not disjoint_set.union(pos, nxt):
+                root = disjoint_set._find(disjoint_set.index(pos))
+                if disjoint_set.size[root] != target:
+                    return False
+
+        return True
 
     def dfs(pos):
+        nonlocal t
+        if time.monotonic() - t > 0.1:
+            t = time.monotonic()
+            grid.printu()
+
         if len(path) == target:
             return True
 
         for d in OUT_DIRS[grid[pos]]:
             nxt = d(pos)
-            if not (0 <= nxt[0] < h and 0 <= nxt[1] < w):
+            if not grid.in_bounds(nxt):
                 continue
             if nxt in seen or grid[nxt] == "#":
                 continue
             seen.add(nxt)
             path.append(nxt)
-            if grid[nxt] != ".":
+
+            if grid[nxt] in OPENINGS[OPPOSITE[d]]:
                 if dfs(nxt):
                     return True
-            else:
+            elif grid[nxt] == ".":
                 for shape in grid.shapes_at(nxt):
+                    if shape not in OPENINGS[OPPOSITE[d]]:
+                        continue
+
+                    snapshot = disjoint_set.snapshot()
                     grid[nxt] = shape
-                    if dfs(nxt):
+                    if connect_neighbors(nxt) and dfs(nxt):
                         return True
-                grid[nxt] = "."
+                    disjoint_set.rollback(snapshot)
+                    grid[nxt] = "."
+
             seen.remove(nxt)
             path.pop()
         return False
@@ -294,11 +386,13 @@ def finish_trace(grid: Grid):
 
 def part_2(input: Input):
     grid = Grid([list(line) for line in input])
+    grid.printu()
     grid.place_easy()
+    grid.printu()
     path = finish_trace(grid)
     print(f"{path=}")
     print(f"{list(grid.shapes_at((1,1)))=}")
-    grid.print()
+    grid.printu()
     return grid.time()
 
 
