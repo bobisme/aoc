@@ -571,23 +571,11 @@ def part_2_z3(input: Input):
                 assert inst.other_2
                 ax, ay = pos(inst.other_1)
                 bx, by = pos(inst.other_2)
-                # solver.add(2 * x == ax + bx, 2 * y == ay + by)
                 solver.add(x == (ax + bx) / 2, y == (ay + by) / 2)
-                # solver.add(
-                #     2 * x <= ax + bx,
-                #     ax + bx <= 2 * x + 1,
-                #     2 * y <= ay + by,
-                #     ay + by <= 2 * y + 1,
-                # )
     assert solver.check() == sat
     x, y = pos("X")
     model = solver.model()
     xval, yval = model.eval(x), model.eval(y)
-
-    print(xval, yval)
-
-    # assert is_int_value(xval)
-    # assert is_int_value(yval)
 
     solver.add(Or(x != xval, y != yval))
     assert solver.check() == unsat, "Not uniquely determined"
