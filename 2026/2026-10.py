@@ -80,6 +80,9 @@ class Grid:
             G.g[shelter[0]][shelter[1]] = "."
         return G
 
+    def copy(self) -> "Grid":
+        return Grid(self.robots, self.shelters, self.g)
+
     def __repr__(self) -> str:
         lines = self.g.copy()
         for bot in self.robots:
@@ -108,6 +111,25 @@ class Grid:
             for d in DIRS:
                 nxt = d(pos)
                 if nxt not in visited and self.is_on_path(nxt):
+                    q.append((nxt, steps + 1))
+                    visited.add(nxt)
+        return -1
+
+    def all_sheltered(self) -> bool:
+        return all(robot == self.shelters[i] for i, robot in enumerate(self.robots))
+
+    def find_all_shelters(self) -> int:
+        start = tuple(self.robots)
+        shelters = tuple(self.shelters)
+        q = deque([(start, 0)])  # pos, steps
+        visited = {start}
+        while len(q):
+            poss, steps = q.popleft()
+            if poss == shelters:
+                return steps
+            for d in DIRS:
+                nxt = tuple(d(p) if self.is_on_path(d(p)) else p for p in poss)
+                if nxt not in visited:
                     q.append((nxt, steps + 1))
                     visited.add(nxt)
         return -1
@@ -141,9 +163,12 @@ def part_1(input: Input):
 
 
 def part_2(input: Input):
-    # for line in input:
-    #     print(line)
-    return 0
+    grids = parse(input)
+    out = 1
+    for grid in grids:
+        out *= grid.find_all_shelters()
+        print("got one")
+    return out
 
 
 def _test():
@@ -151,7 +176,7 @@ def _test():
         assert a == b, f"{a} != {b}"
 
     assert_eq(part_1(CONTROL_1), 48384)
-    # assert_eq(part_2(CONTROL_1), 0)
+    assert_eq(part_2(CONTROL_1), 21 * 16 * 34)
 
 
 def run(fn, year=2026, day=10, part=0):
