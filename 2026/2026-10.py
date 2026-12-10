@@ -56,14 +56,7 @@ def right(rc: Pos) -> Pos:
     return (rc[0], rc[1] + 1)
 
 
-DIRS = {up, down, left, right}
-
-OPPOSITE = {
-    up: down,
-    down: up,
-    left: right,
-    right: left,
-}
+DIRS = (up, down, left, right)
 
 
 @dataclass
@@ -89,11 +82,8 @@ class Grid:
             G.g[shelter[0]][shelter[1]] = "."
         return G
 
-    def copy(self) -> "Grid":
-        return Grid(self.robots, self.shelters, self.g)
-
     def __repr__(self) -> str:
-        lines = self.g.copy()
+        lines = [row.copy() for row in self.g]
         for bot in self.robots:
             lines[bot[0]][bot[1]] = "@"
         for shelter in self.shelters:
@@ -102,9 +92,6 @@ class Grid:
 
     def __getitem__(self, key: Pos) -> str:
         return self.g[key[0]][key[1]]
-
-    def in_bounds(self, pos: Pos) -> bool:
-        return 0 <= pos[0] < len(self.g) and 0 <= pos[1] < len(self.g[0])
 
     def is_on_path(self, pos: Pos) -> bool:
         return self[pos] == "."
@@ -124,18 +111,15 @@ class Grid:
                     visited.add(nxt)
         return -1
 
-    def all_sheltered(self) -> bool:
-        return all(robot == self.shelters[i] for i, robot in enumerate(self.robots))
-
     def find_all_shelters(self) -> int:
         "A*"
 
         distances: dict[tuple[Pos, int], int] = {}
         for i, shelter in enumerate(self.shelters):
-            q = deque([(shelter, 0)])  # pos, steps
+            q = [(shelter, 0)]  # pos, steps
             visited = {shelter}
             while len(q):
-                pos, steps = q.popleft()
+                pos, steps = q.pop()
                 distances[(pos, i)] = steps
                 for d in DIRS:
                     nxt = d(pos)
@@ -154,8 +138,6 @@ class Grid:
         while open_set:
             _, neg_g, curr_pos = heapq.heappop(open_set)
             steps = -neg_g
-            if steps != g_score[curr_pos]:
-                continue  # stale queue entry
             if curr_pos == shelters:
                 return steps
             for d in DIRS:
@@ -171,15 +153,12 @@ class Grid:
 def parse(input: Input):
     grids = []
     grid = []
-    i = 0
-    while i < len(input):
-        line = input[i]
+    for line in input:
         if line == "":
             grids.append(grid)
             grid = []
-        else:
-            grid.append(line)
-        i += 1
+            continue
+        grid.append(line)
     grids.append(grid)
     return [Grid.from_lines(lines) for lines in grids]
 
