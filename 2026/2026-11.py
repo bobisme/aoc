@@ -2,7 +2,6 @@
 
 import time
 from dataclasses import dataclass
-from itertools import chain
 from typing import LiteralString, Optional
 
 Input = list[str] | list[LiteralString]
@@ -69,26 +68,6 @@ class Machine:
         if (val := inst.exec(self.acc)) is not None:
             self.acc = val
 
-    def exec_inv(self, line: str):
-        parts = line.split(" ")
-        a, op, b = parts[:3]
-        a = self.acc if a == "acc" else int(a)
-        b = self.acc if b == "acc" else int(b)
-        if op == "-":
-            val = a + b
-        else:
-            val = a - b
-        if len(parts) <= 3:
-            self.acc = val
-            return
-        op2, c = parts[-2:]
-        if op2 == "<":
-            cmp = self.acc < int(c)
-        else:
-            cmp = self.acc > int(c)
-        if cmp:
-            self.acc = val
-
 
 def part_1(input: Input):
     machine = Machine.from_input(input)
@@ -133,42 +112,6 @@ class Interval:
         assert len(t) == 2
         return t
 
-    def _apply(self, inst: Inst) -> "Interval":
-        a, op, b = inst.txt
-        a = self if a == "acc" else int(a)
-        b = self if b == "acc" else int(b)
-        if op == "+":
-            if isinstance(a, Interval):
-                assert isinstance(b, int)
-                return a + b
-            else:
-                assert isinstance(b, Interval)
-                assert isinstance(a, int)
-                return b + a
-        if isinstance(a, Interval):
-            assert isinstance(b, int)
-            return a - b
-        else:
-            assert isinstance(b, Interval)
-            assert isinstance(a, int)
-            return -b + a
-
-    def apply(self, inst: Inst) -> list["Interval"]:
-        if inst.cond is not None:
-            if inst.cond[0] == "<":
-                a, b = Interval(self.low, inst.cond[1] - 1), Interval(
-                    inst.cond[1], self.high
-                )
-                a = a._apply(inst)
-                return [x for x in (a, b) if x.is_valid()]
-            if inst.cond[0] == ">":
-                a, b = Interval(self.low, inst.cond[1]), Interval(
-                    inst.cond[1] + 1, self.high
-                )
-                b = b._apply(inst)
-                return [x for x in (a, b) if x.is_valid()]
-        return [self._apply(inst)]
-
     def _apply_inv(self, inst: Inst) -> "Interval":
         a, op, b = inst.txt
         a = self if a == "acc" else int(a)
@@ -193,79 +136,6 @@ class Interval:
         if inst.cond is not None:
             raise RuntimeError("there is a condition")
         return [self._apply_inv(inst)]
-
-
-@dataclass(slots=True)
-class ITNode:
-    i: Interval
-    max: int
-    left: Optional["ITNode"] = None
-    right: Optional["ITNode"] = None
-
-    def insert(self, interval: Interval):
-        if interval.low < self.i.low:
-            if self.left is None:
-                self.left = ITNode(interval, interval.high)
-            else:
-                self.left.insert(interval)
-        else:
-            if self.right is None:
-                self.right = ITNode(interval, interval.high)
-            else:
-                self.right.insert(interval)
-        self.max = max(self.max, interval.high)
-
-    def search(self, q: Interval) -> Interval | None:
-        if self.i.low <= q.high and q.low <= self.i.high:
-            return self.i
-        if self.left and self.left.max >= q.low:
-            return self.left.search(q)
-        if self.right:
-            return self.right.search(q)
-
-    def find_all(self, q: Interval) -> list[Interval]:
-        if self.max < q.low:
-            return []
-
-        out = []
-        if self.i.low <= q.high and q.low <= self.i.high:
-            out.append(self.i)
-        if self.left and self.left.max >= q.low:
-            out.extend(self.left.find_all(q))
-        if self.right:
-            out.extend(self.right.find_all(q))
-        return out
-
-
-def inv_exec(out: int, inst: Inst) -> int:
-    "Execute the inverse of the instruction. out -> acc"
-    a, op, b = inst.txt
-    # inverse:
-    # acc + k -> out - k
-    # k + acc -> out - k
-    # acc - k -> out + k
-    # k - acc -> k - out
-    if op == "+":
-        return out - int(b if a == "acc" else a)
-    if a == "acc":
-        return out + int(b)
-    return int(a) - out
-
-
-def split(outs: list[int], inst: Inst) -> list[int]:
-    if inst.cond is None:
-        return [inv_exec(out, inst) for out in outs]
-    assert inst.cond is not None
-    op, val = inst.cond
-    cond = (lambda x: x < val) if op == "<" else (lambda x: x > val)
-    res = []
-    for out in outs:
-        prev = inv_exec(out, inst)
-        if cond(prev):
-            res.append(prev)
-        if not cond(out):
-            res.append(out)
-    return res
 
 
 def inv_exec_interval(out: Interval, inst: Inst) -> Interval:
@@ -329,75 +199,13 @@ def compress_intervals(vals: list[Interval]) -> list[Interval]:
     return out
 
 
-def compress(vals: list[int]) -> list[Interval]:
-    if not vals:
-        return []
-
-    vals = sorted(vals)
-    out = []
-    low = high = vals[0]
-
-    for x in vals[1:]:
-        if x > high + 1:
-            out.append(Interval(low, high))
-            low = x
-        high = x
-
-    out.append(Interval(low, high))
-    return out
-
-
-def __part_2(input: Input):
-    machine = Machine.from_input(input)
-    reversed_prog = list(reversed(machine.program))
-    __import__("pprint").pprint(reversed_prog)
-    outs = [2026]
-    for i, inst in enumerate(reversed_prog):
-        print("instruction", i, f"{len(outs)=}", f"{len(reversed_prog)=}")
-        outs = list(set(split(outs, inst)))
-        if i > 70:
-            break
-    compressed = compress(outs)
-    print(compressed)
-    # print(Interval(2386))
-    return len(set(outs))
-
-
 def part_2(input: Input):
     machine = Machine.from_input(input)
     reversed_prog = list(reversed(machine.program))
     outs = [Interval(2026, 2026)]
     for i, inst in enumerate(reversed_prog):
-        print("instruction", i, f"{len(outs)=}", f"{len(reversed_prog)=}")
         outs = compress_intervals(split_intervals(outs, inst))
-    # compressed = compress(outs)
-    # print(compressed)
-    # print(Interval(2386))
     return sum(len(o) for o in outs)
-
-
-BIG = 1_000_000_000_000
-
-
-def _part_2(input: Input):
-    machine = Machine.from_input(input)
-    intervals: list[Interval] = [Interval(-BIG, BIG)]
-    for inst in machine.program:
-        intervals = list(set(chain(*(i.apply(inst) for i in intervals))))
-        print(intervals)
-    # intervals = list(set(intervals))
-    tree = ITNode(intervals[0], intervals[0].high)
-    for i in intervals[1:]:
-        tree.insert(i)
-    # print(tree)
-    print(tree.find_all(Interval(2026, 2026)))
-    return machine.acc
-
-
-# 2026
-# 2385
-# 2385, 7155
-# 2385, 7155, 2386, 7156
 
 
 def _test():
