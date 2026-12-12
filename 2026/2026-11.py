@@ -80,6 +80,10 @@ class Interval:
     low: int
     high: int
 
+    @staticmethod
+    def one(x: int) -> "Interval":
+        return Interval(x, x)
+
     def __add__(self, scalar: int) -> "Interval":
         return Interval(self.low + scalar, self.high + scalar)
 
@@ -112,40 +116,15 @@ class Interval:
         assert len(t) == 2
         return t
 
-    def _apply_inv(self, inst: Inst) -> "Interval":
-        a, op, b = inst.txt
-        a = self if a == "acc" else int(a)
-        b = self if b == "acc" else int(b)
-        if op == "-":
-            if isinstance(a, Interval):
-                assert isinstance(b, int)
-                return a + b
-            else:
-                assert isinstance(b, Interval)
-                assert isinstance(a, int)
-                return b + a
-        if isinstance(a, Interval):
-            assert isinstance(b, int)
-            return a - b
-        else:
-            assert isinstance(b, Interval)
-            assert isinstance(a, int)
-            return -b + a
-
-    def apply_inverse(self, inst: Inst) -> list["Interval"]:
-        if inst.cond is not None:
-            raise RuntimeError("there is a condition")
-        return [self._apply_inv(inst)]
-
 
 def inv_exec_interval(out: Interval, inst: Inst) -> Interval:
     "Execute the inverse of the instruction. out -> acc"
     a, op, b = inst.txt
     # inverse:
-    # acc + k -> out - k
-    # k + acc -> out - k
-    # acc - k -> out + k
-    # k - acc -> k - out
+    # out = acc + k -> acc = out - k
+    # out = k + acc -> acc = out - k
+    # out = acc - k -> acc = out + k
+    # out = k - acc -> acc = k - out
     if op == "+":
         return out - int(b if a == "acc" else a)
     if a == "acc":
@@ -200,9 +179,9 @@ def compress_intervals(vals: list[Interval]) -> list[Interval]:
 
 
 def part_2(input: Input):
-    machine = Machine.from_input(input)
-    reversed_prog = list(reversed(machine.program))
-    outs = [Interval(2026, 2026)]
+    prog = [Inst.from_line(line.replace("acc = ", "")) for line in input]
+    reversed_prog = reversed(prog)
+    outs = [Interval.one(2026)]
     for i, inst in enumerate(reversed_prog):
         outs = compress_intervals(split_intervals(outs, inst))
     return sum(len(o) for o in outs)
