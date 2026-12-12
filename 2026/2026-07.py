@@ -152,8 +152,8 @@ class Tableau:
     vars: dict[str, int] = field(init=False)
 
     def __post_init__(self):
-        self.n_rows = 0
-        self.n_cols = 0
+        self.n_rows = len(self.data)
+        self.n_cols = len(self.data[0])
 
     @staticmethod
     def from_equations(eqs: list[Eq], vars: list[str]):
@@ -176,59 +176,39 @@ class Tableau:
         t.vars = var_dict
         return t
 
-    def gauss_jordan(self):
-        n_rows, n_cols = self.n_rows, self.n_cols - 1
-        r = 0
-
-        for c in range(n_cols):
-            if r == n_rows:
-                break
-
-            # get best pivot row
-            pivot_r = max(range(r, n_rows), key=lambda i: abs(self.data[i][c]))
-            if is_zero(self.data[pivot_r][c]):
-                continue
-
-            # pivot
-            self.data[r], self.data[pivot_r] = self.data[pivot_r], self.data[r]
-
-            # normalize pivot row
-            pivot = self.data[r][c]
-            self.data[r] = [x / pivot for x in self.data[r]]
-
-            # eliminate this column in other rows
-            for i in range(n_rows):
-                if i == r:
-                    continue
-                factor = self.data[i][c]
-                for ci, (x, y) in enumerate(zip(self.data[i], self.data[r])):
-                    self.data[i][ci] = x - factor * y
-
-            r += 1
-
-    def eliminate(self, var: str, pivot_r: int):
-        c = self.vars[var]
+    def eliminate(self, c: int, pivot_r: int, active_rows):
         pivot_row = self.data[pivot_r]
         divisor = pivot_row[c]
 
-        for i, row in enumerate(self.data):
-            if i == pivot_r or is_zero(row[c]):
+        for r in active_rows:
+            if r == pivot_r:
                 continue
+            row = self.data[r]
+            if is_zero(row[c]):
+                row[c] = 0.0
+                continue
+
             factor = row[c] / divisor
             for j in range(len(row)):
                 row[j] -= factor * pivot_row[j]
 
-    def solve(self, target: str):
-        active_vars = set(self.vars) - {target}
-        active_rows = set(range(len(self.data)))
+            row[c] = 0.0
 
-        while active_vars:
-            var = active_vars.pop()
-            c = self.vars[var]
-            pivot = next((r for r in active_rows if not is_zero(self.data[r][c])), None)
-            if pivot is None:
+    def solve(self, target: str):
+        active_rows = set(range(len(self.data)))
+        target_c = self.vars[target]
+
+        for c in self.vars.values():
+            if c == target_c:
                 continue
-            self.eliminate(var, pivot)
+
+            if not active_rows:
+                return None
+
+            pivot = max(active_rows, key=lambda r: abs(self.data[r][c]))
+            if is_zero(self.data[pivot][c]):
+                continue
+            self.eliminate(c, pivot, active_rows)
             active_rows.remove(pivot)
         c = self.vars[target]
         for r in active_rows:
@@ -243,76 +223,15 @@ def part_2(input: Input):
     connected_x = get_connected(equations, "X_x")
     connected_y = get_connected(equations, "X_y")
 
-    eq_map = defaultdict(list)
-    for eq in equations:
-        eq_map[eq.var].append(eq)
+    def build_tableau(connected: set[str]):
+        return Tableau.from_equations(
+            [eq for eq in equations if eq.var in connected],
+            list(connected),
+        )
 
-    def resolve(var: str) -> int:
-        eqs = eq_map[var]
-        for eq in eqs:
-            if isinstance(eq, At):
-                return eq.eval()
-            if isinstance(eq, From):
-                try:
-                    return eq.eval(resolve(eq.other))
-                except ValueError:
-                    continue
-            if isinstance(eq, Btw):
-                try:
-                    return eq.eval(resolve(eq.a), resolve(eq.b))
-                except ValueError:
-                    continue
-        raise ValueError(f"failed to resolve {var}")
-
-    def simplify(eq_map, connected):
-        resolved = {}
-        simplified = True
-        while simplified:
-            simplified = False
-            for var in connected:
-                if var in resolved:
-                    continue
-                try:
-                    val = resolve(var)
-                    simplified = True
-                    resolved[var] = val
-                    eq_map[var] = [At(var, val)]
-                    # print(f"{var} = {val}")
-                except ValueError:
-                    pass
-
-    def build_tableau(connected: set[str], target: str):
-        filtered_eqs: list[Eq] = []
-        for eq in equations:
-            if eq.var in connected:
-                filtered_eqs.append(eq)
-            if isinstance(eq, From) and eq.other in connected:
-                filtered_eqs.append(eq)
-            if isinstance(eq, Btw) and (eq.a in connected or eq.b in connected):
-                filtered_eqs.append(eq)
-
-        vars = set()
-        for eq in filtered_eqs:
-            vars.add(eq.var)
-            if isinstance(eq, From):
-                vars.add(eq.other)
-            elif isinstance(eq, Btw):
-                vars.add(eq.a)
-                vars.add(eq.b)
-
-        vars = list(vars)
-        i = vars.index(target)
-        vars[i], vars[-1] = vars[-1], vars[i]
-
-        return Tableau.from_equations(filtered_eqs, vars)
-
-    # print(f"{len(equations)=}")
-    # print(len(connected_x), connected_x)
-    # simplify(eq_map, connected_x)
-    # simplify(eq_map, connected_y)
-    tab = build_tableau(connected_x, "X_x")
+    tab = build_tableau(connected_x)
     x = tab.solve("X_x")
-    tab = build_tableau(connected_y, "X_y")
+    tab = build_tableau(connected_y)
     y = tab.solve("X_y")
     assert x
     assert y
