@@ -1,6 +1,8 @@
 #!/usr/bin/env python
 
+import re
 import time
+from dataclasses import dataclass
 from typing import LiteralString
 
 Input = list[str] | list[LiteralString]
@@ -67,12 +69,81 @@ Room "2":
 """.splitlines()
 
 
+@dataclass
+class Room:
+    name: str
+    template: list[str]
+    plan: list[str]
+
+
+def parse(input: Input) -> list[Room]:
+    rooms = []
+
+    found = ""
+    template = []
+    plan = []
+    i = 0
+    while i < len(input):
+        found = re.findall(r'Room "(\w)":', input[i])[0]
+        i += 2
+        template = []
+        for line in input[i:]:
+            if line == "":
+                i += 1
+                break
+            template.append(line)
+            i += 1
+        plan = []
+        for line in input[i:]:
+            if line == "":
+                i += 2
+                rooms.append(Room(found, template, plan))
+                plan = []
+                template = []
+                break
+            plan.append(line)
+            i += 1
+    rooms.append(Room(found, template, plan))
+    return rooms
+
+
+def print_grid(grid):
+    for row in grid:
+        print(*row, sep="")
+
+
+def print_grids(grids):
+    print_grid(flatten_grids(grids))
+
+
+def flatten_grids(grids):
+    grid_w, grid_h = len(grids[0][0][0]), len(grids[0][0])
+    w, h = len(grids[0]) * grid_w, len(grids) * grid_h
+    for r in range(h):
+        row = []
+        for c in range(w):
+            gc = c // grid_w
+            gr = r // grid_h
+            grid_c_idx = c % grid_w
+            grid_r_idx = r % grid_h
+            row.append(grids[gr][gc][grid_r_idx][grid_c_idx])
+        yield row
+
+
 def part_1(input: Input):
-    return 0
+    room_list = parse(input)
+    rooms = {r.name: r for r in room_list}
+    for room in room_list:
+        print(room)
 
+    def mundane(template: list[str]):
+        return [[rooms[cell].plan for cell in row] for row in template]
 
-def part_2(input: Input):
-    return 0
+    def recursive(template: list[str]):
+        return [[rooms[cell].template for cell in row] for row in template]
+
+    print_grids(mundane(room_list[0].template))
+    print_grids(recursive(room_list[0].template))
 
 
 def _test():
@@ -80,7 +151,6 @@ def _test():
         assert a == b, f"{a} != {b}"
 
     assert_eq(part_1(CONTROL_1), 19472200)
-    # assert_eq(part_2(CONTROL_1), 0)
 
 
 def run(fn, year=2026, day=12, part=0):
@@ -96,4 +166,3 @@ if __name__ == "__main__":
         input_file = [line.rstrip("\n") for line in f]
     _test()
     run(lambda: part_1(input_file), part=1)
-    run(lambda: part_2(input_file), part=2)
