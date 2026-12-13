@@ -430,47 +430,55 @@ def part_1(input: Input):
     ):
 
         def flood(start: Pos, start_dir: str) -> list[tuple[Pos, Pos, int]]:
-            start_graph = template_graphs[(depth, template[start[0]][start[1]])]
-            q = deque([])  # pos, entrance_dir, steps
+            q: deque[tuple[DirPos, DirPos, int]] = deque([])  # from, to, dist
             visited = set()
+            # TODO: FIX THIS
+            start_graph = template_graphs[(depth, template[start[0]][start[1]])]
+            start_dirpos = DirPos(start_dir, start)
             for d in "UDLR":
-                if (start_dir, d) in start_graph:
-                    q.append((start, start_dir, d, start_graph[(start_dir, d)]))
+                dfn = DIR_MAP[d]
+                nxt = DirPos(d, dfn(start))
+                if (start_dirpos, nxt) in start_graph:
+                    q.append((start_dirpos, nxt, start_graph[(start_dirpos, nxt)]))
                     visited.add((start, start_dir, d))
             out = []
             while q:
-                template_position, entrance_dir, exit_dir, steps = q.popleft()
+                entrance_dp, exit_dp, steps = q.popleft()
+                template_position = entrance_dp.pos
                 r, c = template_position
-                graph = template_graphs[template[r][c]]
+                graph = template_graphs[(depth, template[r][c])]
                 if (
-                    is_exit(template_position, exit_dir)
-                    and entrance_dir != exit_dir
-                    and (entrance_dir, exit_dir) in graph
+                    is_exit(template_position, exit_dp.dir)
+                    and (template_position, exit_dp.dir) != (start, start_dir)
+                    and (entrance_dp, exit_dp) in graph
                 ):
                     out.append(
                         (
-                            start,
-                            template_position,
-                            steps + graph[(entrance_dir, exit_dir)],
+                            start_dirpos,
+                            DirPos(exit_dp.dir, template_position),
+                            steps,
                         )
                     )
-                neighbor_pos = DIR_MAP[exit_dir](template_position)
-                n_entrance_dir = OPPOSITE[exit_dir]
+                neighbor_pos = DIR_MAP[exit_dp.dir](template_position)
+                n_entrance_dir = OPPOSITE[exit_dp.dir]
+                # TODO: maybe start
+                # n_entrance = DirPos(n_entrance_dir, neighbor_pos)
+                n_entrance = DirPos(n_entrance_dir, neighbor_pos)
                 nr, nc = neighbor_pos
                 if not (0 <= nr < room_width and 0 <= nc < room_width):
                     continue
                 nroom_name = template[nr][nc]
                 ngraph = template_graphs[(depth, nroom_name)]
                 for next_dir in "UDLR":
-                    if not (n_entrance_dir, next_dir) in ngraph:
+                    dfn = DIR_MAP[next_dir]
+                    nxt = DirPos(next_dir, dfn(neighbor_pos))
+                    if not (n_entrance, nxt) in ngraph:
                         continue
-                    added_steps = ngraph[(n_entrance_dir, next_dir)]
+                    added_steps = ngraph[(n_entrance, nxt)]
                     if (neighbor_pos, n_entrance_dir, next_dir) in visited:
                         continue
                     visited.add((neighbor_pos, n_entrance_dir, next_dir))
-                    q.append(
-                        (neighbor_pos, n_entrance_dir, next_dir, steps + added_steps)
-                    )
+                    q.append((n_entrance, nxt, steps + added_steps))
             return out
 
         edge_lists = []
