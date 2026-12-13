@@ -231,11 +231,11 @@ class Port:
 
 @dataclass
 class Graph:
-    _distances: dict[tuple[Port, Port], int] = field(default_factory=dict)
+    # _distances: dict[tuple[Port, Port], int] = field(default_factory=dict)
     _connections: dict[Port, dict[Port, int]] = field(default_factory=dict)
 
     def add_edge(self, a: Port, b: Port, dist: int):
-        self._distances[(a, b)] = dist
+        # self._distances[(a, b)] = dist
         if a not in self._connections:
             self._connections[a] = {b: dist}
         else:
@@ -245,8 +245,8 @@ class Graph:
         else:
             self._connections[b][a] = dist
 
-    def get_distance(self, a: Port, b: Port) -> int | None:
-        return self._distances.get((a, b))
+    # def get_distance(self, a: Port, b: Port) -> int | None:
+    #     return self._distances.get((a, b))
 
     def connections(self, a: Port) -> Generator[tuple[Port, int]]:
         if a not in self._connections:
@@ -417,10 +417,9 @@ def part_1(input: Input):
         r, c = pos
         return 0 <= r < room_width and 0 <= c < room_width
 
-    def template_graph(template: Grid, deeper_graphs: dict[str, Graph]):
-        # TODO: fix
-        child_port_count = 1
-
+    def template_graph(
+        template: Grid, deeper_graphs: dict[str, Graph], child_port_count: int
+    ):
         def neighbors(state: State):
             r, c = state.room
             graph = deeper_graphs[template[r][c]]
@@ -474,8 +473,19 @@ def part_1(input: Input):
                 graph.add_edge(a, b, dist)
         return graph
 
-    tgraph = template_graph(T.template, plan_graphs)
-    pp(tgraph)
+    next_level = plan_graphs
+    for i in range(8):
+        print("LEVEL", i)
+        next_level = {
+            room.name: template_graph(room.template, next_level, room_width**i)
+            for room in room_list
+        }
+        pp(next_level)
+    T_graph = template_graph(T.template, next_level, room_width**8)
+    pp(T_graph)
+    a = next(iter(T_graph._connections.values()))
+    b = next(iter(a.values()))
+    return b
 
     #     edge_lists = []
     #     for i in range(room_width):
