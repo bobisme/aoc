@@ -116,10 +116,10 @@ class Grid:
 
         distances: dict[tuple[Pos, int], int] = {}
         for i, shelter in enumerate(self.shelters):
-            q = [(shelter, 0)]  # pos, steps
+            q = deque([(shelter, 0)])  # pos, steps
             visited = {shelter}
             while len(q):
-                pos, steps = q.pop()
+                pos, steps = q.popleft()
                 distances[(pos, i)] = steps
                 for d in DIRS:
                     nxt = d(pos)
