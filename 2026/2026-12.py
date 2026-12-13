@@ -2,8 +2,11 @@
 
 import re
 import time
-from dataclasses import dataclass
-from typing import LiteralString
+from collections import deque
+from collections.abc import Callable, Generator
+from dataclasses import dataclass, field
+from pprint import pp
+from typing import LiteralString, Self
 
 Input = list[str] | list[LiteralString]
 
@@ -72,8 +75,8 @@ Room "2":
 @dataclass
 class Room:
     name: str
-    template: list[str]
-    plan: list[str]
+    template: list[list[str]]
+    plan: list[list[str]]
 
 
 def parse(input: Input) -> list[Room]:
@@ -91,7 +94,7 @@ def parse(input: Input) -> list[Room]:
             if line == "":
                 i += 1
                 break
-            template.append(line)
+            template.append(list(line))
             i += 1
         plan = []
         for line in input[i:]:
@@ -101,7 +104,7 @@ def parse(input: Input) -> list[Room]:
                 plan = []
                 template = []
                 break
-            plan.append(line)
+            plan.append(list(line))
             i += 1
     rooms.append(Room(found, template, plan))
     return rooms
@@ -116,34 +119,377 @@ def print_grids(grids):
     print_grid(flatten_grids(grids))
 
 
-def flatten_grids(grids):
+def flatten_grids(grids) -> list[list[str]]:
     grid_w, grid_h = len(grids[0][0][0]), len(grids[0][0])
     w, h = len(grids[0]) * grid_w, len(grids) * grid_h
+    out = [[]] * h
     for r in range(h):
-        row = []
+        row = [""] * w
         for c in range(w):
             gc = c // grid_w
             gr = r // grid_h
             grid_c_idx = c % grid_w
             grid_r_idx = r % grid_h
-            row.append(grids[gr][gc][grid_r_idx][grid_c_idx])
-        yield row
+            row[c] = grids[gr][gc][grid_r_idx][grid_c_idx]
+        out[r] = row
+    return out
+
+
+Pos = tuple[int, int]  # row, col
+
+Dir = Callable[[Pos], Pos]
+
+
+def up(rc: Pos) -> Pos:
+    return (rc[0] - 1, rc[1])
+
+
+def down(rc: Pos) -> Pos:
+    return (rc[0] + 1, rc[1])
+
+
+def left(rc: Pos) -> Pos:
+    return (rc[0], rc[1] - 1)
+
+
+def right(rc: Pos) -> Pos:
+    return (rc[0], rc[1] + 1)
+
+
+DIRS: tuple[Dir, Dir, Dir, Dir] = (up, down, left, right)
+
+DIR_MAP = {
+    "U": up,
+    "D": down,
+    "L": left,
+    "R": right,
+}
+
+OPPOSITE = {
+    "U": "D",
+    "D": "U",
+    "L": "R",
+    "R": "L",
+}
+
+
+@dataclass(slots=True, frozen=True)
+class DirPos:
+    dir: str
+    pos: Pos
+
+    def __lt__(self, other: Self) -> bool:
+        return (self.dir, self.pos) < (other.dir, other.pos)
+
+
+def reverse_path(a: DirPos, b: DirPos) -> tuple[DirPos, DirPos]:
+    a, b = b, a
+    return DirPos(a.dir, a.pos), DirPos(b.dir, b.pos)
+
+
+@dataclass(slots=True, frozen=True)
+class WeightedGraph:
+    edges: dict[tuple[DirPos, DirPos], int] = field(default_factory=dict)
+
+    def __getitem__(self, key: tuple[DirPos, DirPos]) -> int:
+        if key in self.edges:
+            return self.edges[key]
+        if (r := reverse_path(*key)) in self.edges:
+            return self.edges[r]
+        raise KeyError(key)
+
+    def __setitem__(self, key: tuple[DirPos, DirPos], dist: int):
+        if reverse_path(*key) in self.edges:
+            return
+        self.edges[key] = dist
+
+    def __contains__(self, key: tuple[DirPos, DirPos]) -> bool:
+        return key in self.edges or reverse_path(*key) in self.edges
 
 
 def part_1(input: Input):
     room_list = parse(input)
-    rooms = {r.name: r for r in room_list}
-    for room in room_list:
-        print(room)
+    room_width = len(room_list[0].plan[0])
+    full_recursion_width = room_width**9
+    full_expansion_width = room_width**10
 
-    def mundane(template: list[str]):
+    rooms = {r.name: r for r in room_list}
+
+    def mundane(template: list[list[str]]):
         return [[rooms[cell].plan for cell in row] for row in template]
 
-    def recursive(template: list[str]):
+    def recursive(template: list[list[str]]):
         return [[rooms[cell].template for cell in row] for row in template]
 
-    print_grids(mundane(room_list[0].template))
-    print_grids(recursive(room_list[0].template))
+    widths = tuple(room_width**i for i in range(9, 0, -1))
+
+    def at(room: Room, pos: Pos, recursions=8) -> str:
+        r, c = pos
+
+        for width in widths:
+            room = rooms[room.template[r // width][c // width]]
+            r %= width
+            c %= width
+        return room.plan[r][c]
+
+    T = rooms["T"]
+
+    # grid = flatten_grids(mundane(room_list[0].template))
+    # print_grid(grid)
+    # for r, row in enumerate(grid):
+    #     for c, val in enumerate(row):
+    #         assert at(T, (r, c)) == val
+    # grid = flatten_grids(mundane(flatten_grids(recursive(room_list[0].template))))
+    # for r, row in enumerate(grid):
+    #     for c, val in enumerate(row):
+    #         assert (
+    #             at(T, (r, c), recursions=1) == val
+    #         ), f"{(r,c)=} {val=} {at(T, (r,c), recursions=1)=}"
+    # grid = flatten_grids(
+    #     mundane(
+    #         flatten_grids(recursive(flatten_grids(recursive(room_list[0].template))))
+    #     )
+    # )
+    # for r, row in enumerate(grid):
+    #     for c, val in enumerate(row):
+    #         assert (
+    #             at(T, (r, c), recursions=2) == val
+    #         ), f"{(r,c)=} {val=} {at(T, (r,c), recursions=2)=}"
+    def start_positions() -> Generator[Pos]:
+        c = 0
+        for r in range(room_width // 2, full_expansion_width, room_width):
+            yield ((r, c))
+
+    def is_end(pos: Pos):
+        r, c = pos
+        if c != full_expansion_width - 1:
+            return False
+        return (r - (room_width // 2)) % room_width == 0
+
+    least = 1000000000000000000
+
+    def multi_bfs(starts, least) -> int | None:
+        q = deque([(start, 0) for start in starts])
+        visited = {start for start in starts}
+        t = time.monotonic()
+        while q:
+            n, steps = q.popleft()
+            if steps > least:
+                return
+            if (time.monotonic() - t) > 1.0:
+                print(f"{steps=}")
+                t = time.monotonic()
+            if is_end(n):
+                return steps
+            r, c = n
+            for nn in ((r - 1, c), (r + 1, c), (r, c - 1), (r, c + 1)):
+                nr, nc = nn
+                if not (
+                    0 <= nr < full_expansion_width and 0 <= nc < full_expansion_width
+                ):
+                    continue
+                if nn in visited:
+                    continue
+                visited.add(nn)
+                if at(T, nn) == "#":
+                    continue
+                q.append((nn, steps + 1))
+
+    # BATCH = 10_000
+    # for i in range(0, full_recursion_width, BATCH):
+    #     print(f"{i=} {least=}")
+    #     slice = islice(start_positions(), i, i + BATCH)
+    #     steps = multi_bfs(slice, least)
+    #     if steps is not None:
+    #         least = min(least, steps)
+
+    # TRY SOMETHING ELSE
+    entrances: dict[Pos, str] = {
+        (0, room_width // 2): "U",
+        (room_width - 1, room_width // 2): "D",
+        (room_width // 2, 0): "L",
+        (room_width // 2, room_width - 1): "R",
+    }
+    rev_entrances = {v: k for k, v in entrances.items()}
+
+    def plan_to_weighted_graph(plan: list[list[str]]) -> WeightedGraph:
+        def flood(start: Pos) -> list[tuple[str, str, int]]:
+            q = deque([(start, 0)])  # pos, steps
+            visited = {start}
+            out = []
+            while q:
+                pos, steps = q.popleft()
+                if pos != start and pos in entrances:
+                    out.append((entrances[start], entrances[pos], steps))
+                r, c = pos
+                for nn in ((r - 1, c), (r + 1, c), (r, c - 1), (r, c + 1)):
+                    nr, nc = nn
+                    if not (0 <= nr < room_width and 0 <= nc < room_width):
+                        continue
+                    if nn in visited:
+                        continue
+                    visited.add(nn)
+                    if plan[nr][nc] == "#":
+                        continue
+                    q.append((nn, steps + 1))
+
+            return out
+
+        graph = WeightedGraph()
+        for entrance in entrances:
+            distances = flood(entrance)
+            for a, b, dist in distances:
+                graph[(DirPos(a, rev_entrances[a]), DirPos(b, rev_entrances[b]))] = dist
+        return graph
+
+    plan_graphs = {r.name: plan_to_weighted_graph(r.plan) for r in room_list}
+    pp(plan_graphs)
+
+    def is_exit(pos: Pos, dir: str) -> bool:
+        return (
+            (pos[0] == 0 and dir == "U")
+            or (pos[0] == room_width - 1 and dir == "D")
+            or (pos[1] == 0 and dir == "L")
+            or (pos[1] == room_width - 1 and dir == "R")
+        )
+
+    def mundane_template_to_weighted_graph(
+        template: list[list[str]], plan_graphs: dict[str, WeightedGraph]
+    ):
+
+        def flood(start: Pos, start_dir: str) -> list[tuple[Pos, Pos, int]]:
+            start_graph = plan_graphs[template[start[0]][start[1]]]
+            q = deque([])  # pos, entrance_dir, steps
+            visited = set()
+            entrance = DirPos(start_dir, start)
+            for exit_ in (DirPos(OPPOSITE[v], k) for k, v in entrances.items()):
+                if (entrance, exit_) in start_graph:
+                    q.append((entrance, d, start_graph[(start_dir, d)]))
+                    visited.add((start, start_dir, d))
+            out = []
+            while q:
+                template_position, entrance_dir, exit_dir, steps = q.popleft()
+                r, c = template_position
+                graph = plan_graphs[template[r][c]]
+                if (
+                    is_exit(template_position, exit_dir)
+                    and entrance_dir != exit_dir
+                    and (entrance_dir, exit_dir) in graph
+                ):
+                    out.append(
+                        (
+                            start,
+                            template_position,
+                            steps + graph[(entrance_dir, exit_dir)],
+                        )
+                    )
+                neighbor_pos = DIR_MAP[exit_dir](template_position)
+                n_entrance_dir = OPPOSITE[exit_dir]
+                nr, nc = neighbor_pos
+                if not (0 <= nr < room_width and 0 <= nc < room_width):
+                    continue
+                nroom_name = template[nr][nc]
+                ngraph = plan_graphs[nroom_name]
+                for next_dir in "UDLR":
+                    if not (n_entrance_dir, next_dir) in ngraph:
+                        continue
+                    added_steps = ngraph[(n_entrance_dir, next_dir)]
+                    if (neighbor_pos, n_entrance_dir, next_dir) in visited:
+                        continue
+                    visited.add((neighbor_pos, n_entrance_dir, next_dir))
+                    q.append(
+                        (neighbor_pos, n_entrance_dir, next_dir, steps + added_steps)
+                    )
+            return out
+
+        edge_lists = []
+        for i in range(room_width):
+            edge_lists.append(flood((i, 0), "L"))
+            edge_lists.append(flood((i, room_width - 1), "R"))
+            edge_lists.append(flood((0, i), "U"))
+            edge_lists.append(flood((room_width - 1, i), "D"))
+
+        graph = WeightedGraph()
+        for edges in edge_lists:
+            for a, b, steps in edges:
+                graph[(a, b)] = steps
+        return graph
+
+    pp(mundane_template_to_weighted_graph(T.template, plan_graphs))
+    template_graphs: dict[tuple[int, str], WeightedGraph] = {}
+    for room in room_list:
+        template_graphs[(8, room.name)] = mundane_template_to_weighted_graph(
+            room.template, plan_graphs
+        )
+    pp(template_graphs)
+
+    def recursive_template_to_weighted_graph(
+        template: list[list[str]],
+        template_graphs: dict[tuple[int, str], WeightedGraph],
+        depth: int,
+    ):
+
+        def flood(start: Pos, start_dir: str) -> list[tuple[Pos, Pos, int]]:
+            start_graph = template_graphs[(depth, template[start[0]][start[1]])]
+            q = deque([])  # pos, entrance_dir, steps
+            visited = set()
+            for d in "UDLR":
+                if (start_dir, d) in start_graph:
+                    q.append((start, start_dir, d, start_graph[(start_dir, d)]))
+                    visited.add((start, start_dir, d))
+            out = []
+            while q:
+                template_position, entrance_dir, exit_dir, steps = q.popleft()
+                r, c = template_position
+                graph = template_graphs[template[r][c]]
+                if (
+                    is_exit(template_position, exit_dir)
+                    and entrance_dir != exit_dir
+                    and (entrance_dir, exit_dir) in graph
+                ):
+                    out.append(
+                        (
+                            start,
+                            template_position,
+                            steps + graph[(entrance_dir, exit_dir)],
+                        )
+                    )
+                neighbor_pos = DIR_MAP[exit_dir](template_position)
+                n_entrance_dir = OPPOSITE[exit_dir]
+                nr, nc = neighbor_pos
+                if not (0 <= nr < room_width and 0 <= nc < room_width):
+                    continue
+                nroom_name = template[nr][nc]
+                ngraph = template_graphs[(depth, nroom_name)]
+                for next_dir in "UDLR":
+                    if not (n_entrance_dir, next_dir) in ngraph:
+                        continue
+                    added_steps = ngraph[(n_entrance_dir, next_dir)]
+                    if (neighbor_pos, n_entrance_dir, next_dir) in visited:
+                        continue
+                    visited.add((neighbor_pos, n_entrance_dir, next_dir))
+                    q.append(
+                        (neighbor_pos, n_entrance_dir, next_dir, steps + added_steps)
+                    )
+            return out
+
+        edge_lists = []
+        for i in range(room_width):
+            edge_lists.append(flood((i, 0), "L"))
+            edge_lists.append(flood((i, room_width - 1), "R"))
+            edge_lists.append(flood((0, i), "U"))
+            edge_lists.append(flood((room_width - 1, i), "D"))
+
+        graph = WeightedGraph()
+        for edges in edge_lists:
+            for a, b, steps in edges:
+                graph[(a, b)] = steps
+        return graph
+
+    for room in room_list:
+        pp(recursive_template_to_weighted_graph(room.template, template_graphs, 8))
+
+    return least
 
 
 def _test():
