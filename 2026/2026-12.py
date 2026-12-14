@@ -228,6 +228,9 @@ class Port:
     side: str
     offset: int
 
+    def __lt__(self, other: Self, /) -> bool:
+        return (self.side, self.offset) < (other.side, other.offset)
+
 
 @dataclass
 class Graph:
@@ -252,6 +255,11 @@ class Graph:
         if a not in self._connections:
             return
         yield from self._connections[a].items()
+
+    def degree(self, v: Port) -> int:
+        if v not in self._connections:
+            return 0
+        return len(self._connections[v])
 
 
 def part_1(input: Input):
@@ -357,7 +365,6 @@ def part_1(input: Input):
         (room_width // 2, 0): "L",
         (room_width // 2, room_width - 1): "R",
     }
-    rev_entrances = {v: k for k, v in entrances.items()}
 
     def plan_to_graph(plan: Grid) -> Graph:
         def flood(start: Pos) -> list[tuple[str, str, int]]:
@@ -390,7 +397,6 @@ def part_1(input: Input):
         return graph
 
     plan_graphs = {r.name: plan_to_graph(r.plan) for r in room_list}
-    pp(plan_graphs)
 
     def is_exit(pos: Pos, dir: str) -> bool:
         return (
@@ -404,6 +410,9 @@ def part_1(input: Input):
     class State:
         room: Pos
         port: Port
+
+        def __lt__(self, other: Self, /):
+            return (self.room, self.port) < (other.room, other.port)
 
     @dataclass(slots=True, frozen=True)
     class Item:
@@ -453,17 +462,17 @@ def part_1(input: Input):
                     yield state, dist
                 for nxt, added_dist in neighbors(state):
                     next_dist = dist + added_dist
-                    if next_dist < distances.get(nxt, 10000000000000):
+                    if next_dist < distances.get(nxt, float("Inf")):
                         distances[nxt] = next_dist
                         heapq.heappush(q, Item(next_dist, nxt))
 
         def boundary_states():
-            for i in range(room_width):
-                for offset in range(child_port_count):
-                    yield State((0, i), Port("U", offset))
-                    yield State((room_width - 1, i), Port("D", offset))
-                    yield State((i, 0), Port("L", offset))
-                    yield State((i, room_width - 1), Port("R", offset))
+            for r in range(room_width):
+                for c in range(room_width):
+                    graph = deeper_graphs[template[r][c]]
+                    for port in graph._connections:
+                        if is_exit((r, c), port.side):
+                            yield State((r, c), port)
 
         graph = Graph()
         for start in boundary_states():
@@ -475,14 +484,16 @@ def part_1(input: Input):
 
     next_level = plan_graphs
     for i in range(8):
-        print("LEVEL", i)
+        # print("LEVEL", i)
         next_level = {
             room.name: template_graph(room.template, next_level, room_width**i)
             for room in room_list
         }
-        pp(next_level)
+        # pp(next_level)
+    # print("SEARCH")
     T_graph = template_graph(T.template, next_level, room_width**8)
-    pp(T_graph)
+    # pp(T_graph)
+    # BE LAZY AND ASSUME ONE PATH
     a = next(iter(T_graph._connections.values()))
     b = next(iter(a.values()))
     return b
