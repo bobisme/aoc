@@ -1,5 +1,6 @@
 #!/usr/bin/env python
 
+from functools import cache
 import heapq
 import re
 import time
@@ -317,6 +318,7 @@ def part_1(input: Input):
     def template_graph(
         template: Grid, deeper_graphs: dict[str, Graph], child_port_count: int
     ):
+        @cache
         def neighbors(state: State):
             r, c = state.room
             graph = deeper_graphs[template[r][c]]
@@ -328,8 +330,10 @@ def part_1(input: Input):
             room = DIR_MAP[side](state.room)
 
             if in_bounds(room):
+                nr, nc = room
                 port = Port(OPPOSITE[side], state.port.offset)
-                yield State(room, port), 1
+                if port in deeper_graphs[template[nr][nc]]._connections:
+                    yield State(room, port), 1
 
         def parent_port(state: State) -> Port:
             r, c = state.room
