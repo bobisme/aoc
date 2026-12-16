@@ -1,12 +1,12 @@
 #!/usr/bin/env python
 
-from functools import cache
 import heapq
 import re
 import time
 from collections import deque
 from collections.abc import Callable, Generator
 from dataclasses import dataclass, field
+from functools import cache
 from typing import LiteralString, Self
 
 type Input = list[str] | list[LiteralString]
@@ -71,6 +71,8 @@ Room "2":
 ##..#
 ##.##
 """.splitlines()
+
+BIG = float("inf")
 
 type Grid = list[list[str]]
 
@@ -190,20 +192,12 @@ class Graph:
     _connections: dict[Port, dict[Port, int]] = field(default_factory=dict)
 
     def add_edge(self, a: Port, b: Port, dist: int):
-        # self._distances[(a, b)] = dist
-        if a not in self._connections:
-            self._connections[a] = {b: dist}
-        else:
-            self._connections[a][b] = dist
-        if b not in self._connections:
-            self._connections[b] = {a: dist}
-        else:
-            self._connections[b][a] = dist
+        self._connections.setdefault(a, {})[b] = dist
+        self._connections.setdefault(b, {})[a] = dist
 
     def connections(self, a: Port) -> Generator[tuple[Port, int]]:
-        if a not in self._connections:
-            return
-        yield from self._connections[a].items()
+        if a in self._connections:
+            yield from self._connections[a].items()
 
     def degree(self, v: Port) -> int:
         if v not in self._connections:
@@ -322,9 +316,11 @@ def part_1(input: Input):
         def neighbors(state: State):
             r, c = state.room
             graph = deeper_graphs[template[r][c]]
+            out = []
 
             for port, dist in graph.connections(state.port):
-                yield State(state.room, port), dist
+                # yield State(state.room, port), dist
+                out.append((State(state.room, port), dist))
 
             side = state.port.side
             room = DIR_MAP[side](state.room)
@@ -333,7 +329,10 @@ def part_1(input: Input):
                 nr, nc = room
                 port = Port(OPPOSITE[side], state.port.offset)
                 if port in deeper_graphs[template[nr][nc]]._connections:
-                    yield State(room, port), 1
+                    # yield State(room, port), 1
+                    out.append((State(room, port), 1))
+
+            return out
 
         def parent_port(state: State) -> Port:
             r, c = state.room
@@ -354,7 +353,7 @@ def part_1(input: Input):
                     yield state, dist
                 for nxt, added_dist in neighbors(state):
                     next_dist = dist + added_dist
-                    if next_dist < distances.get(nxt, float("Inf")):
+                    if next_dist < distances.get(nxt, BIG):
                         distances[nxt] = next_dist
                         heapq.heappush(q, Item(next_dist, nxt))
 
